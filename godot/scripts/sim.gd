@@ -1,0 +1,1142 @@
+class_name Sim
+extends RefCounted
+## The game rules, with no drawing. One call to step() is one 16.6 ms tick, as in the HTML version.
+
+const W := Data.W
+const CS := Data.CS
+const C := Data.C
+const OX := Data.OX
+const HP := 12.0
+const SHOCK := 1.5
+const DRONE_T := 22
+const AIMED := 1.8
+const TIP := 32.0
+const HOLD := 7
+const HULL := 12.0
+const UPT := 94.0
+const PICK := 2500.0
+const QUICK := 750.0
+const BOOST := 25.0
+const PERCH := [Vector2(-30, -2), Vector2(30, -2), Vector2(-46, -18), Vector2(46, -18), Vector2(-22, -27), Vector2(22, -27), Vector2(-50, 8), Vector2(50, 8), Vector2(-10, -40), Vector2(10, -40)]
+
+class Row:
+	var t := PackedByteArray()  # 0 air, 1 rock, 2 gold, 3 explosive, 4 energy, 5 crate
+	var h := PackedFloat32Array()
+	var f := PackedByteArray()  # flash
+	var k := PackedByteArray()  # fall countdown
+	func _init() -> void:
+		t.resize(C)
+		h.resize(C)
+		f.resize(C)
+		k.resize(C)
+
+signal sound(freq: float, dur: float, vol: float, wave: String, end: float)
+signal gold_ting(freq: float)
+signal buzz(ms: int)
+signal bought(i: int)
+signal dealt(options: Array)
+
+var rng := RandomNumberGenerator.new()
+# saved for good
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true}
+# this dive
+var seed_ := 0
+var rows := {}
+var cut_r := 0
+var cr := 0
+var guns := [1, 1, 1, 1]  # weapon levels
+var have := {}
+var xp := 0.0
+var lvl := 1
+var ore := 0.0
+var front := 0
+var charge := 0
+var over := 0
+var fast := 0
+var marks: Array[int] = []
+var tally := PackedFloat64Array([0, 0, 0, 0, 0, 0])
+var by := 0
+
+var picking := false  # a perk choice is on screen
+var options: Array = []
+var fav := ""
+var pick_ms := PICK
+var speed := 1.0
+
+var tick := 0
+var ship := {"x": 150.0, "y": -90.0, "ax": 0.0, "ay": 1.0, "kick": 0}
+var cam := -210.0
+var want := 150.0
+var taps := 0
+var shake := 0.0
+var chain := 0
+var ch_t := 0
+var banner := 0
+var banner_text := ""
+var note := ""
+var layer := 0
+var rush := 1.0
+var up_t := 0
+var up_i := 0
+var carry := 0.0
+var xc := 0
+var xp_t := 0
+var side := 1.0
+var glide := Vector2(150, 0)
+var sweep: Array = []
+var stream: Array = []
+var held = null  # Vector2 in screen space while a finger aims
+var look = null  # {x, y, t}
+var fall := {"n": 0, "v": 0.0, "x": 0.0, "y": 0.0, "t": 0}
+var gifts: Array = []
+var orbs: Array = []
+var loot: Array = []
+var beams: Array = []
+var bolts: Array = []
+var shells: Array = []
+var booms: Array = []
+var rings: Array = []
+var txt: Array = []
+var spark: Array = []
+var gt := {"v": 0.0, "x": 0.0, "y": 0.0}
+
+func _init() -> void:
+	rng.randomize()
+	seed_ = int(rng.randf() * 9999)
+
+func r_() -> float:
+	return rng.randf()
+
+# ---- the same seeded noise as the HTML version, so a saved dive shows the same rock ----
+static func _s32(v: int) -> int:
+	v &= 0xFFFFFFFF
+	return v - 0x100000000 if v >= 0x80000000 else v
+
+static func hashf(x: int, y: int, s: int) -> float:
+	var h := _s32(_s32(x * 374761393) + _s32(y * 668265263) + _s32(s * 974711))
+	h = _s32((h ^ ((h & 0xFFFFFFFF) >> 13)) * 1274126177)
+	return float((h ^ ((h & 0xFFFFFFFF) >> 16)) & 0xFFFFFFFF) / 4294967296.0
+
+static func noise(x: float, y: float, s: int) -> float:
+	var X := floori(x)
+	var Y := floori(y)
+	var f := x - X
+	var g := y - Y
+	var u := f * f * (3 - 2 * f)
+	var v := g * g * (3 - 2 * g)
+	var a := hashf(X, Y, s)
+	var b := hashf(X + 1, Y, s)
+	var c := hashf(X, Y + 1, s)
+	var d := hashf(X + 1, Y + 1, s)
+	return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+
+# ---- numbers ----
+func sk(k: String) -> int:
+	return 1 if k == "root" else int(gear.tree.get(k, 0))
+
+func n(k: String) -> int:
+	return int(have.get(k, 0))
+
+func pc(i: int, k: int) -> int:
+	return 1 if int(gear.eq[i]) == k else 0
+
+func bay() -> int:
+	return ceili(sk("s3") / 2.0)
+
+func deep_x() -> float:
+	return pow(1.08, sk("deep")) * (1.0 + float(gear.pow) / 100.0)
+
+func star_x() -> float:
+	var s := 0
+	for v in gear.ach.values():
+		s += int(v)
+	return 1.0 + 0.01 * s
+
+func gm(i: int) -> float:
+	return 1.0 + 0.1 * (int(gear.lv[i]) - 1)
+
+func mult(r: int) -> float:
+	return 0.7 * pow(1.017, maxi(0, r))
+
+func tough(r: int) -> float:
+	return HP * pow(1.0235, maxi(0, r))
+
+func raw(i: int) -> float:
+	return Data.GUNS[i].b * pow(1.26, guns[i] - 1) * pow(2.0, int(guns[i] / 10)) * deep_x()
+
+func pw(i: int) -> float:
+	var s := [float(sk("b1")), float(sk("s1")), float(sk("s2")), 1.5 * (sk("s3") >> 1)]
+	return raw(i) * (1.0 + 0.1 * s[i]) * gm(2 if i % 2 else 0)
+
+func price(i: int) -> float:
+	return Data.GUNS[i].cost * pow(1.34, guns[i] - 1)
+
+func need() -> float:
+	return 650.0 * pow(1.07, lvl - 1)
+
+func cells_needed() -> int:
+	return 4 if sk("s4") else 6
+
+func lances() -> int:
+	return 1 + n("twin") + pc(0, 3)
+
+func drones() -> int:
+	return 2 + n("drone") + bay()
+
+func upt() -> float:
+	return UPT / (1.0 + 0.15 * sk("a3"))
+
+func prio() -> Array:
+	return Data.PRIOS.get(gear.prio, Data.PRIOS.balanced)
+
+func target() -> int:
+	var w: Array = prio()[1]
+	var b := 0
+	var best := 999999
+	for i in 4:
+		var at: int = guns[i] - (4 if w[i] > 1 else 0)
+		if at < best:
+			best = at
+			b = i
+	return b
+
+# ---- world ----
+func row(r: int) -> Row:
+	var q: Row = rows.get(r)
+	if q != null:
+		return q
+	q = Row.new()
+	var tf := tough(r)
+	for c in C:
+		var t := 0
+		if r >= floori(noise(c * 0.13, 0, seed_) * 9) and noise(c * 0.09 + r * 0.06, r * 0.1 - c * 0.05, seed_ + 2) < 0.735:
+			var h := hashf(c, r, seed_ + 5)
+			if h < 0.011:
+				t = 3
+			elif h < 0.02:
+				t = 4
+			else:
+				t = 2 if noise(c * 0.15 + r * 0.12 + 30, r * 0.16 - c * 0.11, seed_ + 7) * 0.8 + noise(c * 0.4, r * 0.4, seed_ + 8) * 0.2 > 0.7 else 1
+		q.t[c] = t
+		q.h[c] = [0, 10, 19, 8, 8][t] * tf
+	if posmod(r, 60) == 35 and r > cr:
+		var c := 5 + floori(hashf(r, 3, seed_ + 9) * 24)
+		q.t[c] = 5
+		q.h[c] = 16 * tf
+	if r < cut_r:
+		q.t.fill(0)
+	rows[r] = q
+	return q
+
+func solid(c: int, r: int) -> bool:
+	return r >= 0 and c >= 0 and c < C and row(r).t[c] > 0
+
+static func cx(c: int) -> float:
+	return OX + (c + 0.5) * CS
+
+static func cy(r: int) -> float:
+	return (r + 0.5) * CS
+
+static func cell(x: float, y: float) -> Vector2i:
+	return Vector2i(floori((x - OX) / CS), floori(y / CS))
+
+func _play(f: float, d := 0.12, v := 0.08, wave := "triangle", end := 0.0) -> void:
+	sound.emit(f, d, v, wave, end)
+
+func pit(i: int) -> float:
+	const SC := [0, 2, 4, 7, 9]
+	return 174.0 * pow(2.0, (SC[i % 5] + 12 * floori(mini(i, 24) / 5.0)) / 12.0)
+
+func kill(c: int, r: int, b := 1.0) -> float:
+	var q := row(r)
+	var t: int = q.t[c]
+	if t == 0:
+		return 0.0
+	xc += 1
+	if xc >= 10:
+		if orbs.size() > 70:
+			orbs[int(r_() * 70)].v += xc
+		else:
+			orbs.append({"x": cx(c), "y": cy(r), "a": (r_() - 0.5) * 3, "b": -1 - r_() * 2, "l": 0, "v": float(xc)})
+		xc = 0
+	q.t[c] = 0
+	chain += 1
+	ch_t = 50
+	var v: float = [0, 1, 7, 2, 3, 6][t] * mult(r) * b * (2 if over else 1) * (pow(1.6, n("gold")) * (1 + 0.5 * pc(3, 2)) if t == 2 else 1.0) * gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x()
+	var x := cx(c)
+	var y := cy(r)
+	var hu: float = Data.LAYERS[posmod(floori(float(r) / Data.LAY), 5)][1]
+	carry += v
+	if loot.size() > 150:
+		ore += carry
+		carry = 0
+	elif t > 1 or r_() < 0.45:
+		var m := 2 if t == 2 else 1
+		var vv := carry
+		carry = 0
+		for i in m:
+			var col: Color = Color("ffd35c") if t == 2 else (Color("8ff5ff") if t == 4 else hsl(hu + r_() * 18 - 9, 0.85, (52 + r_() * 24) / 100.0))
+			loot.append({"x": x + r_() * 6 - 3, "y": y + r_() * 6 - 3, "a": (r_() - 0.5) * 3.4, "b": -r_() * 2.6 - 0.3, "l": 0, "s": 3.6 if t == 2 else 2.8 + r_() * 2.4, "v": vv / m, "c": col})
+	if t == 2:
+		gt.v += v
+		gt.x = x
+		gt.y = y
+	if t == 1 and n("vol") and booms.size() < 8 and r_() < 0.012 * n("vol"):
+		booms.append({"c": c, "r": r, "d": 2.8, "p": tough(r) * 0.6, "w": 5, "s": 4})
+	if t == 3:
+		booms.append({"c": c, "r": r, "d": 4.6, "p": tough(r), "w": 12, "s": 4})
+	if t == 5:
+		cr = maxi(cr, r)
+		gifts.append({"x": x, "y": y, "l": 0})
+	if t == 4 and not over:
+		charge += 1
+		if charge >= cells_needed():
+			over = 420 + (n("over") + pc(2, 3)) * 180
+			charge = 0
+			banner = 90
+			banner_text = "Overdrive"
+			note = ""
+			if pc(2, 1):
+				booms.append({"c": c, "r": r, "d": 7.5, "p": tough(r) * 2, "w": 3, "s": 4})
+			shake = 10
+			_play(pit(12), 0.3, 0.1)
+	return v
+
+static func hsl(h: float, s: float, l: float) -> Color:
+	h = fposmod(h, 360.0)
+	var a := s * minf(l, 1 - l)
+	var f := func(k0: float) -> float:
+		var k := fposmod(k0 + h / 30.0, 12.0)
+		return l - a * maxf(-1.0, minf(k - 3, minf(9 - k, 1.0)))
+	return Color(f.call(0.0), f.call(8.0), f.call(4.0))
+
+func dmg(c: int, r: int, p: float) -> void:
+	if not solid(c, r):
+		return
+	var q := row(r)
+	tally[by] += maxf(0, minf(p, q.h[c]))
+	q.f[c] = 6
+	q.h[c] -= p
+	if q.h[c] <= 0:
+		kill(c, r)
+
+func area(c0: int, r0: int, d: float, p: float) -> void:
+	var m := ceili(d)
+	for i in range(-m, m + 1):
+		for j in range(-m, m + 1):
+			var q := sqrt(i * i + j * j)
+			if q <= d:
+				dmg(c0 + i, r0 + j, p * (1 - q / d * 0.5))
+
+func turn(x: float, y: float, k: float, most: float) -> void:
+	var a := atan2(ship.ay, ship.ax)
+	var d := atan2(y, x) - a
+	d -= TAU * roundf(d / TAU)
+	var b := a + clampf(d * k, -most, most)
+	ship.ax = cos(b)
+	ship.ay = sin(b)
+
+func release() -> void:
+	if held != null:
+		look = {"x": held.x, "y": held.y + cam, "t": 40}
+		held = null
+
+# ---- beams ----
+func ray(x: float, y: float, o := 0.0) -> Dictionary:
+	var dx: float = x - ship.x
+	var dy: float = y - ship.y
+	var d := sqrt(dx * dx + dy * dy)
+	if d == 0:
+		d = 1
+	var ux := dx / d
+	var uy := dy / d
+	return cast(ship.x - uy * o, ship.y + ux * o, ux, uy, o)
+
+func cast(sx: float, sy: float, ux: float, uy: float, o: float) -> Dictionary:
+	var s := 10.0
+	while s < 760:
+		var X := sx + ux * s
+		var Y := sy + uy * s
+		var at := cell(X, Y)
+		if X < -20 or X > 320:
+			break
+		if solid(at.x, at.y):
+			return {"x": X, "y": Y, "c": at.x, "r": at.y, "ux": ux, "uy": uy, "o": o}
+		s += 4
+	return {"x": sx + ux * 420, "y": sy + uy * 420, "ux": ux, "uy": uy, "o": o}
+
+func meet(e: Dictionary, o: float) -> Dictionary:
+	var x: float = e.x - e.uy * o * 0.3
+	var y: float = e.y + e.ux * o * 0.3
+	if not e.has("c"):
+		var out := e.duplicate()
+		out.x = x
+		out.y = y
+		out.o = o
+		return out
+	var at := cell(x, y)
+	return {"x": x, "y": y, "c": at.x, "r": at.y, "ux": e.ux, "uy": e.uy, "o": o}
+
+static func lane(q: int, k: int) -> float:
+	return (q - (k - 1) / 2.0) * minf(17.0, 44.0 / maxf(1, k - 1))
+
+func jag(x1: float, y1: float, x2: float, y2: float) -> PackedVector2Array:
+	var p := PackedVector2Array([Vector2(x1, y1)])
+	var cnt := maxi(2, ceili(Vector2(x2 - x1, y2 - y1).length() / 9))
+	for i in range(1, cnt):
+		p.append(Vector2(x1 + (x2 - x1) * i / cnt + (r_() - 0.5) * 6, y1 + (y2 - y1) * i / cnt + (r_() - 0.5) * 6))
+	p.append(Vector2(x2, y2))
+	return p
+
+func arc(x: float, y: float) -> void:
+	var at := cell(x, y)
+	var seen := {}
+	var path: Array[Vector2i] = [at]
+	var forks := n("fork") + pc(2, 2)
+	_run(at, 9, 2.4, seen, path)
+	for f in forks:
+		var j: Vector2i = path[mini(path.size() - 1, 1 + f)]
+		_run(j, 5, 1.8, seen, path)
+	_play(990, 0.22, 0.035, "sine", 590)
+
+func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vector2i]) -> void:
+	var c := from_.x
+	var r := from_.y
+	for i in m:
+		var best := Vector2i(-999, -999)
+		var bs := 1e9
+		for u in range(-7, 8):
+			for v in range(-6, 9):
+				if u * u + v * v < 5 or seen.has(Vector2i(c + u, r + v)) or not solid(c + u, r + v):
+					continue
+				var q := row(r + v)
+				var t: int = q.t[c + u]
+				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < [0, 10, 19, 8, 8, 16][t] * tough(r + v) * 0.99 else 0)
+				if s < bs:
+					bs = s
+					best = Vector2i(c + u, r + v)
+		if best.x == -999:
+			break
+		seen[best] = true
+		bolts.append({"p": jag(cx(c), cy(r), cx(best.x), cy(best.y)), "l": 24, "w": maxf(1, w - i * 0.12), "d": false})
+		by = 1
+		area(best.x, best.y, 1.6, pw(1) * Data.BAL[1])
+		dmg(best.x, best.y, pw(1) * Data.BAL[1])
+		by = 0
+		for j in 3:
+			spark.append({"x": cx(best.x), "y": cy(best.y), "a": r_() * 3 - 1.5, "b": -r_() * 2.2, "l": 14 + r_() * 10, "c": Color("a5ecff")})
+		c = best.x
+		r = best.y
+		if w > 2:
+			path.append(best)
+
+func hit(e: Dictionary, z: float) -> void:
+	if not e.has("c"):
+		return
+	z *= Data.BAL[0] * pow(lances(), -0.05)
+	if r_() < 0.05 * sk("b3"):
+		z *= 3
+		for i in 4:
+			spark.append({"x": e.x, "y": e.y, "a": r_() * 3 - 1.5, "b": -r_() * 2.5, "l": 26.0})
+	area(e.c, e.r, 2.3 + (n("grind") + pc(1, 3)) * 0.7, pw(0) * z)
+	if pc(0, 1):
+		area(e.c, e.r, 4.2, pw(0) * 0.7 * z)
+	for i in range(1, 7 + (n("deep") + pc(0, 2)) * 5):
+		var at := cell(e.x + e.ux * i * CS, e.y + e.uy * i * CS)
+		dmg(at.x, at.y, pw(0) * 0.75 * z)
+		dmg(at.x + (1 if i & 1 else -1), at.y, pw(0) * 0.3 * z)
+
+# ---- mortar ----
+func surface(x: float, other: float) -> float:
+	var c := clampi(cell(x, 0).x, 0, C - 1)
+	for y in range(maxi(0, floori(cam / CS) + 4), front + 24):
+		if solid(c, y):
+			return cy(y)
+	return other
+
+func ledge(a: int, b: int, lo := 0, hi := C) -> Vector2i:
+	## highest rock still standing between rows a and b, nearest the ship; x = -1 when there is none
+	var near: float = ship.x
+	for y in range(maxi(0, a), b):
+		var t := row(y).t
+		var k := -1
+		var bd := 1e9
+		for c in range(lo, hi):
+			if t[c]:
+				var d := absf(cx(c) - near)
+				if d < bd:
+					bd = d
+					k = c
+		if k >= 0:
+			return Vector2i(k, y)
+	return Vector2i(-1, -1)
+
+func lob(h: Dictionary, auto := false) -> void:
+	var m := 3 + n("shell") * 2
+	var high := ledge(floori(cam / CS) + 4, front - 2) if auto else Vector2i(-1, -1)
+	var mx: float = cx(high.x) if high.x >= 0 else h.x
+	for i in m:
+		var j := i - (m - 1) / 2.0
+		var x := clampf(mx + j * 30 + (r_() - 0.5) * (12.0 if j else 4.0), 8, 292)
+		shells.append({"x": ship.x, "y": ship.y, "x0": ship.x, "y0": ship.y, "x1": x, "y1": surface(x, h.y) + r_() * 8 if auto else h.y + r_() * 24, "t": 0, "d": 30 + absf(j) * 5})
+
+func fire(x: float, y: float) -> void:
+	## one tap, at world position x, y
+	taps += 1
+	chain = 0
+	if held == null:
+		want = clampf(x, 24, 276)
+	var h := ray(x, y)
+	turn(h.ux, h.uy, 0.6, 0.8)
+	look = {"x": x, "y": y, "t": 150}
+	_play(520, 0.14, 0.06, "sine", 300)
+	var k := lances()
+	for q in k:
+		var e := meet(h, lane(q, k))
+		beams.append({"x": e.x, "y": e.y, "l": 16, "w": 4.0, "o": e.o})
+		hit(e, 1)
+		if pc(0, 1):
+			rings.append({"x": e.x, "y": e.y, "r": 8.0, "m": 4.2 * CS, "c": Color8(255, 140, 90), "f": true})
+		if e.has("c"):
+			for i in 5:
+				spark.append({"x": e.x, "y": e.y, "a": -e.ux * r_() * 1.6 + r_() * 2 - 1, "b": -e.uy * r_() * 1.6 + r_() * 2 - 1, "l": 18 + r_() * 10})
+	ship.kick = 6
+	shake = maxf(shake, 1.5)
+	if over or n("storm") or taps % 3 == 0:
+		arc(h.x, h.y)
+	if (taps % 2 == 0 if over else taps % 6 == 0):
+		lob(h)
+
+# ---- the ship on its own ----
+func top_at(x: float) -> int:
+	var c := clampi(cell(x, 0).x, 0, C - 1)
+	for y in range(maxi(0, floori((ship.y + 20) / CS)), front + 12):
+		if solid(c, y):
+			return y
+	return front + 12
+
+func in_rock(x: float, y: float) -> bool:
+	for i in 8:
+		var a := i * TAU / 8
+		var at := cell(x + cos(a) * HULL, y + sin(a) * HULL)
+		if solid(at.x, at.y):
+			return true
+	var mid := cell(x, y)
+	return solid(mid.x, mid.y)
+
+func go(dx: float, dy: float) -> bool:
+	var m := maxi(1, ceili(sqrt(dx * dx + dy * dy) / 4))
+	dx /= m
+	dy /= m
+	var free := in_rock(ship.x, ship.y)
+	var stop := false
+	for i in m:
+		if free or not in_rock(ship.x + dx, ship.y + dy):
+			ship.x += dx
+			ship.y += dy
+		else:
+			stop = true
+			if absf(dx) > 0.05 and not in_rock(ship.x + dx, ship.y):
+				ship.x += dx
+			elif absf(dy) > 0.05 and not in_rock(ship.x, ship.y + dy):
+				ship.y += dy
+			else:
+				break
+	return stop
+
+func fan(k: int) -> Array:
+	var w := 300.0 / k
+	var ang: Array[float] = []
+	sweep.resize(k)
+	for i in k:
+		var lo := i * w
+		var hi := lo + w
+		if sweep[i] == null:
+			sweep[i] = {"x": lo + w / 2, "d": -1.0 if i % 2 else 1.0}
+		var f: Dictionary = sweep[i]
+		var t := top_at(f.x)
+		f.x += f.d * (0.3 if t < front - 1 else (0.7 if t < front + 3 else 1.3))
+		if f.x >= hi - 3:
+			f.d = -1.0
+		elif f.x <= lo + 3:
+			f.d = 1.0
+		f.x = clampf(f.x, lo + 3, hi - 3)
+		ang.append(atan2(maxf(30, cy(top_at(f.x)) - ship.y), f.x - ship.x))
+	ang.sort()
+	ang.reverse()
+	var out := []
+	for i in k:
+		var o := -lane(i, k)
+		out.append(cast(ship.x - o, ship.y, cos(ang[i]), sin(ang[i]), o))
+	return out
+
+func bore() -> void:
+	if look != null:
+		look.t -= 1
+		if look.t <= 0 or look.y < ship.y + 26:
+			look = null
+	if look != null and held == null and look.t < 130:
+		var q := ray(look.x, look.y)
+		if not q.has("c") or q.r > front + 18:
+			look = null
+	var at = {"x": held.x, "y": maxf(held.y + cam, ship.y + 24)} if held != null else look
+	if at != null:
+		glide = Vector2(at.x, at.y)
+	else:
+		var h := top_at(glide.x)
+		glide.x += side * (0.5 if h < front - 1 else (1.1 if h < front + 3 else 2.0))
+		if glide.x > 294:
+			side = -1
+		elif glide.x < 4:
+			side = 1
+		glide.y = maxf(ship.y + 30, glide.y + clampf((cy(h) - glide.y) * 0.06, -4, 4))
+	var tx := glide.x
+	var ty := glide.y
+	if held != null:
+		want = 150 + (tx - 150) * 0.35
+	elif at == null:
+		want = 150 + (tx - 150) * 0.7
+	var k := lances()
+	var ends := fan(k) if k > 1 and at == null else []
+	var h: Dictionary = ends[floori(tick / 45.0) % k] if ends.size() else ray(tx, ty)
+	if ends.size():
+		want = 150
+	if at != null and not h.has("c"):
+		h.x = tx
+		h.y = ty
+	if ship.kick == 0 or look != null:
+		if ends.size():
+			turn(0, 1, 0.14, 0.12)
+		else:
+			turn(h.ux, h.uy, 0.14, 0.12)
+	stream.resize(k)
+	for q in k:
+		var e: Dictionary = ends[q] if ends.size() else meet(h, lane(q, k))
+		var o = stream[q]
+		stream[q] = {"x": o.x + (e.x - o.x) * 0.3, "y": o.y + (e.y - o.y) * 0.3, "o": e.o} if o != null else {"x": e.x, "y": e.y, "o": e.o}
+		if tick % 6 == 0:
+			hit(e, (0.87 if sk("a4") else 0.58) * (AIMED * (1 + 0.1 * sk("b2")) * (1.4 if pc(1, 2) else 1.0) if held != null else 1.0))
+	if tick % (30 if n("storm") else 45) == 0 or (held != null and pc(1, 1) and tick % 24 == 0 and h.has("c")):
+		arc(h.x, h.y)
+	if tick % 90 == 0:
+		lob(h, true)
+
+# ---- loose chunks fall ----
+func thud(c: int, r: int) -> void:
+	for y in range(r + 1, r + 17):
+		if solid(c, y) and not row(y).k[c]:
+			by = 5
+			area(c, y, 1.5, tough(r) * Data.BAL[5])
+			by = 0
+			return
+
+func support() -> void:
+	var a := maxi(0, front - 16)
+	var b := front + 44
+	var num := b - a + 1
+	var ok := PackedByteArray()
+	ok.resize(num * C)
+	var st: Array[int] = []
+	var rs: Array = []
+	for y in num:
+		rs.append(row(a + y))
+	for c in C:
+		if rs[num - 1].t[c]:
+			ok[(num - 1) * C + c] = 1
+			st.append((num - 1) * C + c)
+	while st.size():
+		var i: int = st.pop_back()
+		var c := i % C
+		var r := i / C
+		if c < C - 1 and not ok[i + 1] and rs[r].t[c + 1]:
+			ok[i + 1] = 1
+			st.append(i + 1)
+		if c > 0 and not ok[i - 1] and rs[r].t[c - 1]:
+			ok[i - 1] = 1
+			st.append(i - 1)
+		if r < num - 1 and not ok[i + C] and rs[r + 1].t[c]:
+			ok[i + C] = 1
+			st.append(i + C)
+		if r > 0 and not ok[i - C] and rs[r - 1].t[c]:
+			ok[i - C] = 1
+			st.append(i - C)
+	var m := 0
+	for y in num - 6:
+		for x in C:
+			if not ok[y * C + x]:
+				var q: Row = rs[y]
+				if q.t[x] and not q.k[x]:
+					q.k[x] = 8 + int(r_() * 8) + (num - y) % 14
+					m += 1
+	if m > 14:
+		shake = maxf(shake, 7)
+		_play(95, 0.5, 0.15, "sine", 48)
+
+# ---- crates, perks, buying ----
+func has_piece(i: int, k: int) -> bool:
+	return (int(gear.own[i]) >> k) & 1 == 1
+
+func unpack() -> void:
+	var left := []
+	for i in 4:
+		for k in 4:
+			if not has_piece(i, k):
+				left.append(Vector2i(i, k))
+	_play(pit(10), 0.4, 0.07, "sine")
+	var x := clampf(ship.x, 80, 220)
+	if left.size() and (left.size() == 12 or r_() < 0.4):
+		var p: Vector2i = left[int(r_() * left.size())]
+		gear.own[p.x] = int(gear.own[p.x]) | (1 << p.y)
+		txt.append({"x": x, "y": ship.y + 100, "l": 110, "s": "New gear piece", "c": Color("ffe3b0"), "big": false})
+	else:
+		var p := 8 + floori(front / 40.0)
+		gear.parts += p
+		txt.append({"x": x, "y": ship.y + 100, "l": 110, "s": "Crate: +%d bolts" % p, "c": Color("ffe3b0"), "big": false})
+
+func pool() -> Array:
+	return Data.DECK.filter(func(d): return n(d[0]) < d[2])
+
+func deal() -> void:
+	xp -= need()
+	var p := pool()
+	if p.is_empty():
+		lvl += 1
+		return
+	var o := []
+	while o.size() < 3 and p.size():
+		var w := []
+		var total := 0.0
+		for d in p:
+			var v: float = [6.0, 3.0, 1.6][d[3]] * (2 if d[3] and sk("h4") else 1)
+			w.append(v)
+			total += v
+		var t := r_() * total
+		var i := 0
+		t -= w[i]
+		while t > 0 and i < p.size() - 1:
+			i += 1
+			t -= w[i]
+		o.append(p.pop_at(i))
+	var best := -1e9
+	for d in o:
+		var s: float = (10 if prio()[2].has(d[0]) else 0) + (6 if d[0] == "gold" else (3 if Data.DPS.has(d[0]) else 0)) + d[3] * 0.5 - n(d[0]) * 0.4 + r_() * 0.3
+		if s > best:
+			best = s
+			fav = d[0]
+	options = o
+	picking = true
+	pick_ms = QUICK if rush > 1.5 else PICK
+	held = null
+	_play(pit(11), 0.3, 0.1)
+	dealt.emit(o)
+
+func choose(k: String) -> void:
+	have[k] = n(k) + 1
+	lvl += 1
+	picking = false
+	_play(pit(16), 0.4, 0.12)
+
+func buy(i: int, self_ := false) -> bool:
+	var p := price(i)
+	if ore < p:
+		return false
+	ore -= p
+	guns[i] += 1
+	if guns[i] % 10 == 0:
+		txt.append({"x": clampf(ship.x, 80, 220), "y": ship.y + 100, "l": 110, "s": "%s power doubled" % Data.GUNS[i].n, "c": Color.WHITE, "big": true})
+	if self_ and rush > 1.5:
+		gold_ting.emit(pit(8 + guns[i] % 5))
+	else:
+		_play(pit(8 + guns[i] % 5), 0.26, 0.07, "sine")
+	bought.emit(i)
+	return true
+
+# ---- ending a dive ----
+static func gain(f: int) -> float:
+	return 0.0 if f < 100 else minf(BOOST, floorf(1.5 * pow(f / 100.0, 1.8)) / 10.0)
+
+func scrap() -> int:
+	return front / 2
+
+func end_dive() -> void:
+	gear.parts += scrap()
+	var g := gain(front)
+	gear.pow = roundf((float(gear.pow) + g) * 10) / 10.0
+	have = {}
+	var start: int = Data.HS[sk("h3")]
+	guns = [start, start, start, start]
+	if sk("b4"):
+		have.twin = 1
+	seed_ = int(r_() * 9999)
+	rows = {}
+	cut_r = 0
+	cr = 0
+	ore = 0
+	xp = 0
+	front = 0
+	layer = 0
+	taps = 0
+	charge = 0
+	over = 0
+	lvl = 1
+	loot = []
+	beams = []
+	bolts = []
+	shells = []
+	booms = []
+	rings = []
+	txt = []
+	spark = []
+	orbs = []
+	gifts = []
+	stream = []
+	marks.clear()
+	fast = 0
+	tally.fill(0)
+	ship.x = 150.0
+	ship.y = -90.0
+	want = 150
+	cam = -210
+	carry = 0
+	xc = 0
+	up_t = 0
+	picking = false
+	note = "+%s%% power for good" % str(g) if g else "New dive"
+	banner = 110
+	banner_text = Data.LAYERS[0][0]
+
+# ---- one tick ----
+func perch(i: int) -> Vector2:
+	var d: Vector2 = PERCH[i % PERCH.size()]
+	return Vector2(clampf(ship.x + d.x, 8, 292), ship.y + d.y + sin(tick * 0.07 + i * 1.9) * 2)
+
+func step() -> void:
+	tick += 1
+	if ch_t > 0:
+		ch_t -= 1
+		if ch_t == 0:
+			chain = 0
+	if shake > 0:
+		shake -= 0.6
+	if over > 0:
+		over -= 1
+	if banner > 0:
+		banner -= 1
+	if ship.kick > 0:
+		ship.kick -= 1
+	var ty := front * CS - 96 + sin(tick * 0.04) * 4
+	var u: float = (want - ship.x) * 0.045
+	var w: float = (ty - ship.y) * 0.04
+	if go(u, w) and tick % 4 == 0 and Vector2(want - ship.x, ty - ship.y).length() > 14:
+		var d := Vector2(want - ship.x, ty - ship.y).normalized()
+		var at := cell(ship.x + d.x * 20, ship.y + d.y * 20)
+		area(at.x, at.y, 2.4, raw(0) * 0.72 * gm(1) * 9 * 1.5)
+	cam += (front * CS - 224 - cam) * 0.06
+	if ship.y > -70:
+		bore()
+	else:
+		stream = []
+
+	if tick % 22 == 0 and gt.v:
+		if txt.size() < 5:
+			txt.append({"x": gt.x, "y": gt.y, "l": 46, "s": "+" + Data.fmt(gt.v), "c": Color("ffe08a"), "big": false})
+		gt.v = 0.0
+	# loose scraps crumble so a few crumbs never hold up the dive
+	if tick % 6 == 0:
+		var b := ledge(floori(cam / CS) + 4, front - 2)
+		if b.x >= 0:
+			var q := row(b.y)
+			var m := 0
+			for t in q.t:
+				if t:
+					m += 1
+			if m <= 5 and q.t[b.x] != 5:
+				kill(b.x, b.y)
+				spark.append({"x": cx(b.x), "y": cy(b.y), "a": (r_() - 0.5) * 0.8, "b": r_() * 0.6, "l": 20 + r_() * 12})
+	if tick % 8 == 0:
+		_advance()
+	if tick % 12 == 0:
+		support()
+	if tick % 600 == 0:
+		marks.append(front)
+		if marks.size() > 7:
+			marks.pop_front()
+		if marks.size() == 7:
+			fast = maxi(fast, marks[6] - marks[0])
+	for r in range(maxi(0, front - 20), front + 46):
+		var q := row(r)
+		for c in C:
+			if q.f[c]:
+				q.f[c] -= 1
+			if q.k[c]:
+				q.k[c] -= 1
+				if q.k[c] == 0 and q.t[c]:
+					tally[5] += maxf(0, q.h[c])
+					thud(c, r)
+					var v := kill(c, r, 4.0 if pc(3, 1) else 2.0)
+					fall.n += 1
+					fall.v += v
+					fall.x += cx(c)
+					fall.y += cy(r)
+					fall.t = 14
+	if fall.t:
+		fall.t -= 1
+		if fall.t == 0:
+			if fall.n > 9:
+				txt.append({"x": clampf(fall.x / fall.n, 95, 205), "y": fall.y / fall.n, "l": 70, "s": "Collapse +" + Data.fmt(fall.v), "c": Color.WHITE, "big": true})
+			fall = {"n": 0, "v": 0.0, "x": 0.0, "y": 0.0, "t": 0}
+	_drones()
+	_projectiles()
+	_pickups()
+	_effects()
+	if gear.auto:
+		var b := target()
+		if ore < price(b):
+			up_t = 0
+			rush = 1
+		else:
+			if b != up_i:
+				up_i = b
+				up_t = 0
+			if rush < 8 and ore >= price(b) * 2:
+				rush = 8  # gold piling up: skip the slow start
+			up_t += 1
+			if up_t >= maxf(4, upt() / rush):
+				up_t = 0
+				buy(b, true)
+				rush = minf(24, rush * 1.3) if ore >= price(target()) else 1.0
+	else:
+		up_t = 0
+		rush = 1
+	if xp >= need() and not picking:
+		deal()
+
+func _advance() -> void:
+	var f := front
+	var top := ledge(floori(cam / CS) + 4, front + 30)
+	var lim := top.y + HOLD if top.x >= 0 else front + 30
+	for i in 30:
+		if f >= lim:
+			break
+		var cnt := 0
+		for t in row(f).t:
+			if t:
+				cnt += 1
+		if cnt >= C * 0.52:
+			break
+		f += 1
+	if f > front:
+		var g0 := f / 50 - front / 50
+		if g0:
+			gear.sp = int(gear.sp) + g0
+			txt.append({"x": clampf(ship.x, 80, 220), "y": ship.y + 120, "l": 110, "s": "+%d skill point%s" % [g0, "s" if g0 > 1 else ""], "c": Color("e3c6ff"), "big": true})
+			_play(pit(13), 0.5, 0.07, "sine")
+		front = f
+		gear.best = maxi(int(gear.best), front)
+		var L := front / Data.LAY
+		if L > layer:
+			layer = L
+			banner = 150
+			banner_text = Data.LAYERS[layer % 5][0]
+			gear.parts += 25
+			note = "+25 bolts"
+	cut_r = maxi(cut_r, front - 26)
+	for k in rows.keys():
+		if k < front - 26:
+			if rows[k].t.has(5):
+				cr = maxi(cr, k)
+				gifts.append({"x": ship.x, "y": cam + 40, "l": 0})
+			rows.erase(k)
+
+func _drones() -> void:
+	for i in drones():
+		if (tick + i * 7) % DRONE_T:
+			continue
+		var at := perch(i)
+		var tidy := ledge(floori(cam / CS) + 9, front - 3) if i % 2 else Vector2i(-1, -1)
+		var b := tidy
+		if b.x < 0:
+			var bd := 1e9
+			for r in range(maxi(0, front - 12), front + 16):
+				var t := row(r).t
+				for c in C:
+					if t[c]:
+						var d := Vector2(cx(c) - at.x, cy(r) - at.y).length() + r_() * 46
+						if d < bd:
+							bd = d
+							b = Vector2i(c, r)
+		if b.x >= 0:
+			bolts.append({"p": PackedVector2Array([at, Vector2(cx(b.x), cy(b.y))]), "l": 15, "w": 2.6, "d": true})
+			for k in 4:
+				spark.append({"x": cx(b.x), "y": cy(b.y), "a": r_() * 3 - 1.5, "b": -r_() * 2, "l": 14 + r_() * 8})
+			by = 3
+			area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (1.3 if tidy.x >= 0 else 1.0))
+			by = 0
+
+func _projectiles() -> void:
+	var keep := []
+	for s in shells:
+		s.t += 1
+		var k: float = s.t / s.d
+		s.x = s.x0 + (s.x1 - s.x0) * k
+		s.y = s.y0 + (s.y1 - s.y0) * k - sin(k * PI) * 46
+		if k < 1:
+			keep.append(s)
+			continue
+		var at := cell(s.x1, s.y1)
+		booms.append({"c": at.x, "r": at.y, "d": 3.5 * (1 + 0.2 * n("big") + 0.04 * sk("s2")), "p": pw(2) * (1 + 0.2 * n("big")), "w": 1, "s": 0})
+	shells = keep
+	var now := booms
+	booms = []
+	var later := []
+	for b in now:
+		b.w -= 1
+		if b.w > 0:
+			later.append(b)
+			continue
+		by = b.s if b.s else 2
+		var p: float = b.p * Data.BAL[by]
+		area(b.c, b.r, b.d, p)
+		area(b.c, b.r, b.d * SHOCK, p * 0.35)
+		by = 0
+		rings.append({"x": cx(b.c), "y": cy(b.r), "r": 5.0, "m": b.d * CS * SHOCK, "c": Color8(255, 190, 130), "f": true})
+		shake = maxf(shake, 9 if b.d > 4 else 5)
+		_play(130, 0.34, 0.14, "sine", 55)
+		for i in 8:
+			var a := r_() * TAU
+			var v := 0.6 + r_() * 2
+			spark.append({"x": cx(b.c), "y": cy(b.r), "a": cos(a) * v, "b": sin(a) * v, "l": 18 + r_() * 14})
+	booms = later + booms  # booms set off by these blasts wait their turn
+
+func _pickups() -> void:
+	var keep := []
+	for o in loot:
+		o.l += 1
+		if o.l < 26:
+			o.x += o.a
+			o.y += o.b
+			o.b += 0.15
+		else:
+			var dx: float = ship.x - o.x
+			var dy: float = ship.y - o.y
+			var d := sqrt(dx * dx + dy * dy)
+			var v := minf(d, 1.5 + (o.l - 26) * 0.42)
+			if d < 11:
+				ore += o.v
+				gold_ting.emit(pit(mini(24, chain / 14 + 3)))
+				continue
+			o.x += dx / d * v
+			o.y += dy / d * v
+		keep.append(o)
+	loot = keep
+	if xp_t > 0:
+		xp_t -= 1
+	keep = []
+	for o in orbs:
+		o.l += 1
+		if o.l < 34:
+			o.x = clampf(o.x + o.a, 8, 292)
+			o.y += o.b
+			o.a *= 0.94
+			o.b = o.b * 0.94 + 0.03
+		else:
+			var dx: float = ship.x - o.x
+			var dy: float = ship.y - o.y
+			var d := sqrt(dx * dx + dy * dy)
+			var v := minf(d, 1 + (o.l - 34) * 0.3)
+			if d < 13:
+				xp += o.v * (1 + 0.25 * pc(3, 3)) * (1 + 0.08 * sk("h2"))
+				xp_t = 8
+				continue
+			o.x += dx / d * v
+			o.y += dy / d * v
+		keep.append(o)
+	orbs = keep
+	keep = []
+	for o in gifts:
+		o.l += 1
+		if o.l < 50:
+			o.y -= 0.5 * (1 - o.l / 50.0)
+		else:
+			var dx: float = ship.x - o.x
+			var dy: float = ship.y - o.y
+			var d := sqrt(dx * dx + dy * dy)
+			var v := minf(d, (o.l - 50) * 0.16)
+			if d < 14:
+				unpack()
+				continue
+			o.x += dx / d * v
+			o.y += dy / d * v
+		keep.append(o)
+	gifts = keep
+
+func _effects() -> void:
+	var keep := []
+	for s in spark:
+		s.x += s.a
+		s.y += s.b
+		s.b += 0.07
+		s.l -= 1
+		if s.l > 0:
+			keep.append(s)
+	spark = keep.slice(-200) if keep.size() > 200 else keep
+	keep = []
+	for b in beams:
+		b.l -= 1
+		if b.l > 0:
+			keep.append(b)
+	beams = keep
+	keep = []
+	for b in bolts:
+		b.l -= 1
+		if b.l > 0:
+			keep.append(b)
+	bolts = keep.slice(-70) if keep.size() > 70 else keep
+	keep = []
+	for r in rings:
+		r.r += (r.m - r.r) * 0.09 + 0.25
+		if r.r < r.m:
+			keep.append(r)
+	rings = keep.slice(-16) if keep.size() > 16 else keep
+	keep = []
+	for t in txt:
+		t.y = maxf(cam + 98, t.y - 0.55)
+		t.l -= 1
+		if t.l > 0:
+			keep.append(t)
+	txt = keep
+
+# ---- saving, in the same shape as the HTML version ----
+func to_save() -> Dictionary:
+	var d := gear.duplicate(true)
+	d.ver = Data.VER
+	d.seen = int(Time.get_unix_time_from_system() * 1000)
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally)}
+	return d
+
+func from_save(q: Dictionary) -> void:
+	for k in gear.keys():
+		if q.has(k):
+			gear[k] = q[k]
+	for k in ["lv", "eq", "own"]:
+		gear[k] = gear[k].map(func(v): return int(v))
+	var was = q.get("dive")
+	if was is Dictionary and was.get("g", []).size() == 4:
+		seed_ = int(was.seed)
+		front = int(was.front)
+		ore = float(was.ore)
+		xp = float(was.xp)
+		lvl = int(was.lvl)
+		charge = int(was.charge)
+		cr = int(was.get("cr", 0))
+		fast = int(was.get("fast", 0))
+		guns = was.g.map(func(v): return int(v))
+		have = was.get("have", {})
+		var dm: Array = was.get("dmg", [])
+		if dm.size() == 6:
+			tally = PackedFloat64Array(dm)
+		cut_r = front
+		rows = {}
+		layer = front / Data.LAY
+		ship.y = front * CS - 96
+		cam = front * CS - 224

@@ -1,0 +1,59 @@
+extends Node
+## Short tones made in code, like the HTML version's oscillators.
+
+const RATE := 22050
+var on := false
+var cache := {}
+var players: Array[AudioStreamPlayer] = []
+var next := 0
+var last_ms := 0
+var ting_ms := 0
+
+func _ready() -> void:
+	for i in 10:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		players.append(p)
+
+func ting(freq: float) -> void:
+	## gold tings: at most 2 a second
+	if Time.get_ticks_msec() - ting_ms < 500:
+		return
+	ting_ms = Time.get_ticks_msec()
+	ping(freq, 0.09, 0.04, "triangle", 0)
+
+func ping(f: float, d: float, v: float, wave: String, end: float) -> void:
+	var now := Time.get_ticks_msec()
+	if not on or now - last_ms < 18:
+		return
+	if f > 300:
+		f *= 0.63
+		end *= 0.63
+	last_ms = now
+	var key := "%d %.2f %.3f %s %d" % [int(f), d, v, wave, int(end)]
+	if not cache.has(key):
+		cache[key] = _tone(f, d, v * 0.7, wave, end)
+	var p := players[next]
+	next = (next + 1) % players.size()
+	p.stream = cache[key]
+	p.play()
+
+func _tone(f: float, d: float, v: float, wave: String, end: float) -> AudioStreamWAV:
+	var n := int(d * RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var freq := f * pow(end / f, t / d) if end > 0 else f
+		phase += freq / RATE
+		var x := fposmod(phase, 1.0)
+		var s := sin(x * TAU) if wave == "sine" else absf(x * 4 - 2) - 1
+		# quick rise over 14 ms, then an exponential fall
+		var env := 0.0008 * pow(v / 0.0008, t / 0.014) if t < 0.014 else v * pow(0.0008 / v, (t - 0.014) / maxf(0.001, d - 0.014))
+		data.encode_s16(i * 2, int(clampf(s * env, -1, 1) * 32767))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	return w

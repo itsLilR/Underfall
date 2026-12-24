@@ -50,6 +50,7 @@ No ads, no accounts, no analytics. The app uses the internet to check GitHub for
 | `concept/drill.html` | The whole game, one file |
 | `android/` | The Java app around it |
 | `android/release.mjs` | Signs a release and writes the update files |
+| `godot/` | A rewrite in Godot. Unfinished and not run yet, not used by the app |
 | `latest.json`, `game-*.html`, `underfall-*.apk` | Update files the app reads. Keep them at the root |
 
 ## 🔧 Build

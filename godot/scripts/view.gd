@@ -1,0 +1,384 @@
+extends Node2D
+## Draws the world each frame from a Sim. Layers: sky, rock (shader), things, glow (added light), top.
+
+const W := Data.W
+const H := Data.H
+const CS := Data.CS
+const C := Data.C
+const RN := 76  # rows of cells in view
+
+class Layer:
+	extends Node2D
+	var paint: Callable
+	func _draw() -> void:
+		if paint.is_valid():
+			paint.call(self)
+
+var sim: Sim
+var sky := Layer.new()
+var rock := ColorRect.new()
+var things := Layer.new()
+var glow := Layer.new()
+var top := Layer.new()
+var mat := ShaderMaterial.new()
+var cells_img: Image
+var cells_tex: ImageTexture
+var bytes := PackedByteArray()
+var row_noise := {}  # row -> [PackedFloat32Array shade noise, PackedFloat32Array hue]
+var noise_seed := -1
+var nug: Array = []
+var bomb: Texture2D
+var gem: Texture2D
+var crate: Texture2D
+var drone: Array = []
+var ship_cache := {}
+var font: Font
+
+func _ready() -> void:
+	font = ThemeDB.fallback_font
+	sky.paint = _sky
+	things.paint = _things
+	glow.paint = _glow
+	top.paint = _top
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow.material = add
+	mat.shader = preload("res://rock.gdshader")
+	rock.size = Vector2(W, H)
+	rock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rock.material = mat
+	for n in [sky, rock, things, glow, top]:
+		add_child(n)
+	cells_img = Image.create(C + 2, RN, false, Image.FORMAT_RGBA8)
+	cells_tex = ImageTexture.create_from_image(cells_img)
+	bytes.resize((C + 2) * RN * 4)
+	mat.set_shader_parameter("cells", cells_tex)
+	var g := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			g.set_pixel(x, y, Color(Sim.hashf(x, y, 71), Sim.noise(x * 0.42, y * 0.42, 72), 0, 1))
+	mat.set_shader_parameter("grain", ImageTexture.create_from_image(g))
+	_make_sprites()
+
+func refresh() -> void:
+	_rock()
+	for n in [sky, things, glow, top]:
+		n.queue_redraw()
+	var sh := Vector2.ZERO
+	if sim.shake > 0:
+		var q := minf(2, sim.shake * 0.17)
+		sh = Vector2(sin(sim.tick * 0.55) * q, cos(sim.tick * 0.43) * q)
+	things.position = Vector2(0, -sim.cam) + sh
+	glow.position = things.position
+	top.position = things.position
+	rock.position = sh
+
+# ---- rock ----
+func _noise_row(r: int) -> Array:
+	var v = row_noise.get(r)
+	if v != null:
+		return v
+	var shade := PackedFloat32Array()
+	var hue := PackedFloat32Array()
+	for i in C + 2:
+		var c := i - 1
+		shade.append(Sim.noise(c * 0.35, r * 0.35, sim.seed_ + 40))
+		hue.append(Data.LAYERS[posmod(floori(maxf(0, r + (Sim.noise(c * 0.16, r * 0.09, 77) - 0.5) * 9) / Data.LAY), 5)][1])
+	v = [shade, hue]
+	row_noise[r] = v
+	return v
+
+func _rock() -> void:
+	if noise_seed != sim.seed_ or row_noise.size() > 600:
+		row_noise.clear()
+		noise_seed = sim.seed_
+	var top_row := floori(sim.cam / CS) - 1
+	var w := C + 2
+	# which cells are rock, with a margin of one for the neighbours
+	var T := PackedByteArray()
+	var tw := w + 2
+	T.resize(tw * (RN + 2))
+	for jj in RN + 2:
+		var r := top_row + jj - 1
+		if r < 0:
+			continue
+		var t := sim.row(r).t
+		for ii in tw:
+			T[jj * tw + ii] = 1 if t[clampi(ii - 2, 0, C - 1)] else 0
+	# distance to open air drives the light
+	var dist := PackedFloat32Array()
+	dist.resize(w * RN)
+	for j in RN:
+		for i in w:
+			var k := j * w + i
+			if not T[(j + 1) * tw + i + 1]:
+				dist[k] = 0
+				continue
+			var d := 9.0
+			if j:
+				d = minf(d, dist[k - w] + 1)
+				if i:
+					d = minf(d, dist[k - w - 1] + 1.4)
+				if i < w - 1:
+					d = minf(d, dist[k - w + 1] + 1.4)
+			if i:
+				d = minf(d, dist[k - 1] + 1)
+			dist[k] = d
+	for j in range(RN - 1, -1, -1):
+		var r := top_row + j
+		var nr := _noise_row(maxi(0, r))
+		var shade: PackedFloat32Array = nr[0]
+		var hue: PackedFloat32Array = nr[1]
+		var q: Sim.Row = sim.row(r) if r >= 0 else null
+		for i in range(w - 1, -1, -1):
+			var k := j * w + i
+			var d := dist[k]
+			if d:
+				if j < RN - 1:
+					d = minf(d, dist[k + w] + 1)
+					if i < w - 1:
+						d = minf(d, dist[k + w + 1] + 1.4)
+					if i:
+						d = minf(d, dist[k + w - 1] + 1.4)
+				if i < w - 1:
+					d = minf(d, dist[k + 1] + 1)
+				dist[k] = d
+			var cc := clampi(i - 1, 0, C - 1)
+			var nz := shade[i]
+			var e := exp(-(maxf(1, d) - 1) * 0.42)
+			var l := 0.075 + e * 0.3 + nz * 0.1 * (0.3 + e)
+			if q != null:
+				if q.f[cc]:
+					l += q.f[cc] * 0.026
+				if q.k[cc]:
+					l += 0.12
+			var col := Sim.hsl(hue[i] + nz * 22 - 11, 0.52, minf(0.93, l))
+			var p := (j + 1) * tw + i + 1
+			var solid_f := T[p] * 0.62 + (T[p - 1] + T[p + 1] + T[p - tw] + T[p + tw]) * 0.095
+			var o := k * 4
+			bytes[o] = int(col.r * 255)
+			bytes[o + 1] = int(col.g * 255)
+			bytes[o + 2] = int(col.b * 255)
+			bytes[o + 3] = int(solid_f * 255)
+	cells_img.set_data(w, RN, false, Image.FORMAT_RGBA8, bytes)
+	cells_tex.update(cells_img)
+	mat.set_shader_parameter("cam", sim.cam)
+	mat.set_shader_parameter("top_row", float(top_row))
+
+# ---- small sprites, built once from the same shapes as the HTML version ----
+func _raster(n: int, shapes: Array, outline := Color(0, 0, 0, 0)) -> Texture2D:
+	## shapes: [points in a 20 x 20 box centred on 0, colour]; later ones paint over earlier ones
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var p := Vector2((x + 0.5) / n * 20 - 10, (y + 0.5) / n * 20 - 10)
+			for s in shapes:
+				if Geometry2D.is_point_in_polygon(p, s[0]):
+					img.set_pixel(x, y, s[1])
+	if outline.a > 0:
+		var src := img.duplicate() as Image
+		for y in n:
+			for x in n:
+				if src.get_pixel(x, y).a > 0:
+					continue
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var q: Vector2i = Vector2i(x, y) + d
+					if q.x >= 0 and q.x < n and q.y >= 0 and q.y < n and src.get_pixel(q.x, q.y).a > 0:
+						img.set_pixel(x, y, outline)
+						break
+	return ImageTexture.create_from_image(img)
+
+static func _pts(a: Array) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in range(0, a.size(), 2):
+		p.append(Vector2(a[i], a[i + 1]))
+	return p
+
+func _make_sprites() -> void:
+	for i in 4:
+		var p := PackedVector2Array()
+		for k in 6:
+			var a := k / 6.0 * TAU + i * 0.7
+			var z := 4.6 + Sim.hashf(k, i, 61) * 2.4
+			p.append(Vector2(cos(a) * z, sin(a) * z * 0.86))
+		nug.append(_raster(10, [[p, Color("d98a24")], [PackedVector2Array([p[3], p[4], p[5], Vector2(1, 0.6)]), Color("ffc84a")], [PackedVector2Array([p[4], p[5], Vector2(0.4, -1)]), Color("fff0b0")]], Color("5a2f0e")))
+	bomb = _raster(12, [[_pts([0, -8, 6, -3, 5, 5, 0, 8, -6, 4, -5, -4]), Color("d8402c")], [_pts([0, -8, 6, -3, 1, 1, -5, -4]), Color("ff7a55")], [_pts([0, -4, 2.4, 0, 0, 4, -2.4, 0]), Color("fff0d0")]], Color("4d100c"))
+	gem = _raster(12, [[_pts([0, -9, 5, -2, 4, 5, 0, 9, -4, 5, -5, -2]), Color("2fa9c9")], [_pts([0, -9, 5, -2, 0, 1, -5, -2]), Color("a5f4ff")], [_pts([-5, -2, 0, 1, 0, 9, -4, 5]), Color("63d8ee")]], Color("0d3a4d"))
+	crate = _raster(14, [[_pts([-8, -6, 8, -6, 8, 7, -8, 7]), Color("4fa08c")], [_pts([-9, -8, 9, -8, 9, -2, -9, -2]), Color("84d3ba")], [_pts([-2.4, -4.4, 2.4, -4.4, 2.4, 1.2, -2.4, 1.2]), Color("ffdf9a")]], Color("14302b"))
+	var pal := {"r": Color("eaffc4"), "o": Color("1f2b0c"), "G": Color("9fd04f"), "L": Color("d8ff9a"), "E": Color.WHITE}
+	for m in [["rrr.rrr", ".o...o.", "oGGGGGo", "oLLEEGo", "oGGEEGo", ".oGGGo.", "..o.o.."], [".r...r.", ".o...o.", "oGGGGGo", "oLLEEGo", "oGGEEGo", ".oGGGo.", "..o.o.."]]:
+		var img := Image.create(7, 7, false, Image.FORMAT_RGBA8)
+		for y in 7:
+			for x in 7:
+				if m[y][x] != ".":
+					img.set_pixel(x, y, pal[m[y][x]])
+		drone.append(ImageTexture.create_from_image(img))
+
+func _ship_tex(step: int) -> Texture2D:
+	## the drill pod in 2 px blocks, at one of 32 angles (0 = pointing down)
+	var key := "%d %s %s" % [step, str(sim.gear.eq), str(sim.over > 0)]
+	if ship_cache.has(key):
+		return ship_cache[key]
+	var a := step * TAU / 32
+	var drill := Color(Data.SLOT_COLOURS[0][int(sim.gear.eq[0])])
+	var hullc := Color(Data.SLOT_COLOURS[1][int(sim.gear.eq[1])])
+	var core := Color("8ff5ff") if sim.over > 0 else Color(Data.SLOT_COLOURS[2][int(sim.gear.eq[2])])
+	var shapes := [
+		[_pts([-8.6, -11, -6, -20, -3.4, -11]), Color("ff9d4a")], [_pts([3.4, -11, 6, -20, 8.6, -11]), Color("ff9d4a")],
+		[_pts([-9, -8, -15.5, -9, -14, 1, -10, 4]), Color("b9512f")], [_pts([9, -8, 15.5, -9, 14, 1, 10, 4]), Color("b9512f")],
+		[_pts([-9.5, 8, -5, 22, 0, 30, 5, 22, 9.5, 8]), drill], [_pts([-8, 13, 0, 17, 8, 11, 8, 14, 0, 20, -7, 16]), drill.darkened(0.45)],
+		[_pts([-5, 21, 0, 23.5, 5, 19.5, 4, 22.5, 0, 26, -3.5, 24]), drill.darkened(0.45)],
+		[_pts([-11.5, 4.5, 11.5, 4.5, 11.5, 10.5, -11.5, 10.5]), Color("75656b")],
+		[_pts([-11, -4, -9, -10, -4, -12, 4, -12, 9, -10, 11, -4, 9.5, 7, 0, 9.5, -9.5, 7]), Color("f3dcb8")],
+		[_pts([-10, 3, 10, 3, 9.5, 7, 0, 9.5, -9.5, 7]), hullc], [_pts([-8, -10, -2, -11, -1, -8, -7, -7]), Color("fff7e6")],
+		[_circle(Vector2(0, -2.5), 5.4), Color("24141f")], [_circle(Vector2(0, -2.5), 3.7), core], [_circle(Vector2(-1.2, -3.8), 1.3), Color.WHITE],
+	]
+	const PN := 48
+	var img := Image.create(PN, PN, false, Image.FORMAT_RGBA8)
+	var turned := []
+	for s in shapes:
+		var p := PackedVector2Array()
+		for v in s[0]:
+			p.append(v.rotated(a) * 0.56 + Vector2(PN / 2.0, PN / 2.0))
+		turned.append([p, s[1]])
+	for y in PN:
+		for x in PN:
+			var at := Vector2(x + 0.5, y + 0.5)
+			for s in turned:
+				if Geometry2D.is_point_in_polygon(at, s[0]):
+					img.set_pixel(x, y, s[1])
+	var src := img.duplicate() as Image
+	for y in range(1, PN - 1):
+		for x in range(1, PN - 1):
+			if src.get_pixel(x, y).a == 0 and (src.get_pixel(x - 1, y).a > 0 or src.get_pixel(x + 1, y).a > 0 or src.get_pixel(x, y - 1).a > 0 or src.get_pixel(x, y + 1).a > 0):
+				img.set_pixel(x, y, Color8(26, 13, 24))
+	var tex := ImageTexture.create_from_image(img)
+	ship_cache[key] = tex
+	return tex
+
+static func _circle(c: Vector2, r: float) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in 12:
+		p.append(c + Vector2.from_angle(i * TAU / 12) * r)
+	return p
+
+# ---- layers ----
+func _sky(ci: CanvasItem) -> void:
+	var hu: float = Data.LAYERS[posmod(sim.front / Data.LAY, 5)][1]
+	ci.draw_rect(Rect2(0, 0, W, H), Sim.hsl(hu, 0.36, 0.065))
+	var col := Sim.hsl(hu, 0.6, 0.75)
+	col.a = 0.35
+	for i in 46:
+		var z := 0.12 + Sim.hashf(i, 3, 1) * 0.3
+		var y := fposmod(Sim.hashf(i, 2, 1) * H - sim.cam * z, H)
+		ci.draw_rect(Rect2(Sim.hashf(i, 1, 1) * W, y, 1 + z * 3, 1 + z * 3), col)
+
+func _spr(ci: CanvasItem, tex: Texture2D, x: float, y: float, size: float) -> void:
+	ci.draw_texture_rect(tex, Rect2(x - size / 2, y - size / 2, size, size), false)
+
+func _things(ci: CanvasItem) -> void:
+	var top_row := floori(sim.cam / CS) - 1
+	for j in RN:
+		var r := top_row + j
+		if r < 0:
+			continue
+		var q := sim.row(r)
+		for c in C:
+			var t: int = q.t[c]
+			if t < 2:
+				continue
+			var v := Sim.hashf(c, r, 51)
+			var x := Sim.cx(c) + (v - 0.5) * 5
+			var y := Sim.cy(r) + (Sim.hashf(c, r, 53) - 0.5) * 5
+			if t == 5:
+				_spr(ci, crate, x, y, 30)
+				continue
+			if t == 2 and Sim.hashf(c, r, 54) < 0.4:
+				continue
+			var tex: Texture2D = nug[int(v * 4) % 4] if t == 2 else (bomb if t == 3 else gem)
+			var u := 0.75 + Sim.hashf(c, r, 55) * 0.6 if t == 2 else 1 + sin(sim.tick * 0.1 + c) * 0.07
+			_spr(ci, tex, x, y, 20 * u)
+	for o in sim.loot:
+		var z: float = o.s * 1.5
+		ci.draw_rect(Rect2(o.x - z / 2, o.y - z / 2, z, z), o.c)
+	for o in sim.gifts:
+		ci.draw_circle(Vector2(o.x, o.y), 24, Color(0.7, 1, 0.88, 0.2))
+		_spr(ci, crate, o.x, o.y, 30)
+	for o in sim.orbs:
+		var h := 112.0 - [0, 1, 2, 3, 2, 1][(int(o.l) >> 3) % 6] * 17.0
+		ci.draw_rect(Rect2(o.x - 5, o.y - 5, 10, 10), Sim.hsl(h + 14, 0.85, 0.2))
+		ci.draw_rect(Rect2(o.x - 3.5, o.y - 3.5, 7, 7), Sim.hsl(h, 0.88, 0.5))
+		ci.draw_rect(Rect2(o.x - 2.5, o.y - 2.5, 2.5, 2.5), Sim.hsl(h - 20, 1, 0.88))
+
+func _from(o: float) -> Vector2:
+	var s: Dictionary = sim.ship
+	var d := Sim.TIP - 3 if o == 0 or (sim.pc(0, 3) and absf(o) < 11) else 18.0
+	return Vector2(s.x + s.ax * d - s.ay * o, s.y + s.ay * d + s.ax * o)
+
+func _glow(ci: CanvasItem) -> void:
+	for s in sim.spark:
+		var col: Color = s.get("c", Color("ffd49a"))
+		col.a = minf(1, s.l / 14.0)
+		ci.draw_rect(Rect2(s.x - 1.4, s.y - 1.4, 2.8, 2.8), col)
+	var u := 1 + sin(sim.tick * 0.13) * 0.12
+	for b in sim.stream:
+		if b == null:
+			continue
+		var a := _from(b.o)
+		var z := Vector2(b.x, b.y)
+		ci.draw_line(a, z, Color8(255, 140, 80, 33), 11 * u)
+		ci.draw_line(a, z, Color8(255, 180, 110, 82), 5 * u)
+		ci.draw_line(a, z, Color8(255, 240, 214, 217), 1.8 * u)
+		ci.draw_circle(z, 14, Color8(255, 180, 110, 40))
+		ci.draw_circle(z, 7, Color8(255, 210, 150, 70))
+	for b in sim.beams:
+		var k: float = b.l / 16.0 * 0.85
+		var a := _from(b.o)
+		var z := Vector2(b.x, b.y)
+		for m in [[2.4, Color(1, 0.55, 0.27, k * 0.35)], [1.0, Color(1, 0.84, 0.59, k)], [0.4, Color(1, 1, 1, k)]]:
+			ci.draw_line(a, z, m[1], b.w * m[0] * (0.4 + k * 0.6))
+	for b in sim.bolts:
+		var k := minf(1, b.l / 18.0) * 0.8
+		if b.d:
+			ci.draw_polyline(b.p, Color(0.79, 0.95, 0.48, k), b.w)
+			continue
+		for m in [[3.8, Color(0.2, 0.59, 1, k * 0.25)], [1.8, Color(0.24, 0.69, 1, k * 0.75)], [0.6, Color(0.75, 0.94, 1, k * 0.7)]]:
+			ci.draw_polyline(b.p, m[1], maxf(1, b.w * m[0]))
+	for r in sim.rings:
+		var k: float = 1 - r.r / r.m
+		var col: Color = r.c
+		if r.f:
+			col.a = k * 0.15
+			ci.draw_circle(Vector2(r.x, r.y), r.r, col)
+		col.a = k * 0.6
+		ci.draw_arc(Vector2(r.x, r.y), r.r, 0, TAU, 32, col, 1.8)
+
+func _top(ci: CanvasItem) -> void:
+	for s in sim.shells:
+		ci.draw_circle(Vector2(s.x, s.y), 4.5, Color("ff7a55"))
+		ci.draw_circle(Vector2(s.x, s.y), 2.2, Color("fff1d8"))
+	var sh: Dictionary = sim.ship
+	var ang := atan2(sh.ay, sh.ax) - PI / 2
+	if sim.over:
+		ci.draw_arc(Vector2(sh.x, sh.y), 24, 0, TAU, 32, Color(0.56, 0.96, 1, 0.4 + sin(sim.tick * 0.3) * 0.25), 3)
+	var x: float = sh.x - sh.ax * sh.kick * 0.4
+	var y: float = sh.y - sh.ay * sh.kick * 0.4
+	var tex := _ship_tex(posmod(roundi(ang / TAU * 32), 32))
+	ci.draw_texture_rect(tex, Rect2(roundf(x / 2) * 2 - 48, roundf(y / 2) * 2 - 48, 96, 96), false)
+	for i in sim.drones():
+		var at := sim.perch(i)
+		ci.draw_texture_rect(drone[((sim.tick >> 2) + i) & 1], Rect2(at.x - 7, at.y - 7, 14, 14), false)
+	for t in sim.txt:
+		var size := 18 if t.big else 13
+		var col: Color = t.c
+		col.a = minf(1, t.l / 14.0)
+		var at := Vector2(t.x - 150, t.y)
+		ci.draw_string_outline(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, 4, Color(0.08, 0.05, 0.08, col.a * 0.75))
+		ci.draw_string(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, col)
+	if sim.banner > 0:
+		var a := minf(1, sim.banner / 50.0)
+		var at := Vector2(0, sim.cam + 160)
+		ci.draw_string_outline(font, at, sim.banner_text, HORIZONTAL_ALIGNMENT_CENTER, 300, 32, 8, Color(0.08, 0.05, 0.08, a * 0.7))
+		ci.draw_string(font, at, sim.banner_text, HORIZONTAL_ALIGNMENT_CENTER, 300, 32, Color(1, 1, 1, a))
+		if sim.note != "" and sim.banner_text != "Overdrive":
+			ci.draw_string(font, at + Vector2(0, 24), sim.note, HORIZONTAL_ALIGNMENT_CENTER, 300, 16, Color(1, 0.82, 0.54, a))

@@ -1,7 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.17.0-godot"
+const VER := "0.17.0"
+const NEWS := ["The game is rebuilt in Godot, with the same screens", "It can now update itself from Settings", "Gear shows a notice when ending the dive is recommended"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

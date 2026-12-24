@@ -1,0 +1,1200 @@
+class_name UI
+extends Control
+## Every screen, laid out with the same sizes and colours as the HTML version's CSS.
+## It works in a 360 x 768 space (CSS pixels on a phone) and is scaled onto the 300 x 640 game.
+
+const WD := 360.0
+const HT := 768.0
+const INK := Color("fdf1dc")
+const SOFT := Color("b9b0ad")
+const PANEL := Color("2c1f29")
+const BG := Color("1d131b")
+const GOLD := Color("ffd08a")
+const GO := Color("ffc27a")
+const DARK := Color("33200a")
+const GREEN := Color("a9e08a")
+const DSRC := [["Lance", "ffb057"], ["Arc", "8ff5ff"], ["Mortar", "ff7a55"], ["Drones", "c9f27b"], ["Explosions", "ff5a7a"], ["Falling rock", "c9a2ff"]]
+
+const COIN := '<circle cx="10" cy="10" r="8.5" fill="#ffc83d" stroke="#8f5a14" stroke-width="2"/><circle cx="10" cy="10" r="4.5" fill="none" stroke="#c98a1c" stroke-width="1.8"/>'
+const BOLT := '<path d="M10 1.5l7.4 4.2v8.6L10 18.5l-7.4-4.2V5.7z" fill="#ffd08a"/><circle cx="10" cy="10" r="3.6" fill="#1d131b"/>'
+
+var m  # main.gd
+var sim: Sim
+var data: Dictionary
+var fonts := {}
+var svgs := {}
+
+# dig screen
+var hud := Control.new()
+var gold_l: Label
+var depth_l: Label
+var layer_l: Label
+var od_fill: Panel
+var od_l: Label
+var pz: Button
+var pz_icon: TextureRect
+var x2: Button
+var x2_l: Label
+var db: Button
+var xp_clip: Panel
+var xp_fill: Panel
+var xp_l: Label
+var cards_w: Array = []
+var nav := Control.new()
+var tabs: Array = []
+var screen: Control  # the open menu or pop-up
+var pick: Control
+var pick_fill: Panel
+var toast: PanelContainer
+var toast_t := 0.0
+var toast_do: Callable
+
+# menu state
+var sel := 0
+var view_k := 0
+var tv := "b1"
+var sure := false
+var refresh_screen: Callable
+var live_key := ""
+var live_t := 0.0
+
+# ---- building blocks ----
+func font(weight := 400, pixel := false) -> Font:
+	var key := "%d %s" % [weight, pixel]
+	if not fonts.has(key):
+		var f := FontVariation.new()
+		f.base_font = load("res://fonts/PixelifySans.ttf" if pixel else "res://fonts/Rubik.ttf")
+		f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+		var fall: Array[Font] = [ThemeDB.fallback_font]
+		f.fallbacks = fall  # for arrows the two fonts lack
+		fonts[key] = f
+	return fonts[key]
+
+static func box(bg: Color, radius := 12.0, border := Color(0, 0, 0, 0), bw := 0, pad := Vector4(0, 0, 0, 0)) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(int(radius))
+	s.corner_detail = 6
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.content_margin_left = pad.x
+	s.content_margin_top = pad.y
+	s.content_margin_right = pad.z
+	s.content_margin_bottom = pad.w
+	return s
+
+func lbl(text: String, size := 15, col := INK, weight := 400, align := HORIZONTAL_ALIGNMENT_LEFT, wrap := false, pixel := false) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = align
+	l.add_theme_font_override("font", font(weight, pixel))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_constant_override("line_spacing", 0)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if wrap:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 10
+	return l
+
+func svg(body: String, vw: float, vh: float, size: Vector2) -> TextureRect:
+	var key := "%s %s" % [body, size]
+	if not svgs.has(key):
+		var img := Image.new()
+		img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">%s</svg>' % [size.x * 4, size.y * 4, vw, vh, body])
+		img.generate_mipmaps()
+		svgs[key] = ImageTexture.create_from_image(img)
+	var t := TextureRect.new()
+	t.texture = svgs[key]
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.custom_minimum_size = size
+	t.size = size
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+## a line drawing from the HTML version (52 x 52 box)
+func icon(d: String, col: Color, px: float, width := 3.6) -> TextureRect:
+	return svg('<path d="%s" fill="none" stroke="#%s" stroke-width="%s" stroke-linecap="round" stroke-linejoin="round"/>' % [d, col.to_html(false), width], 52, 52, Vector2(px, px))
+
+static func at(c: Control, x: float, y: float, w: float, h: float) -> Control:
+	c.position = Vector2(x, y)
+	c.size = Vector2(w, h)
+	return c
+
+func panel(style: StyleBox) -> Panel:
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", style)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+func vbox(gap := 0) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", gap)
+	v.mouse_filter = Control.MOUSE_FILTER_PASS
+	return v
+
+func hbox(gap := 0) -> HBoxContainer:
+	var v := HBoxContainer.new()
+	v.add_theme_constant_override("separation", gap)
+	v.mouse_filter = Control.MOUSE_FILTER_PASS
+	return v
+
+static func add(parent: Node, kids: Array) -> Node:
+	for k in kids:
+		parent.add_child(k)
+	return parent
+
+static func grow(c: Control, ratio := 1.0) -> Control:
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.size_flags_stretch_ratio = ratio
+	return c
+
+static func center(c: Control) -> Control:
+	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return c
+
+## a button whose face is whatever is put inside it
+func button(style: StyleBox, on_press: Callable = Callable(), inner: Control = null, pad := Vector4(0, 0, 0, 0)) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+	restyle(b, style)
+	if on_press.is_valid():
+		b.pressed.connect(on_press)
+	if inner:
+		var mc := MarginContainer.new()
+		for s in [["left", pad.x], ["top", pad.y], ["right", pad.z], ["bottom", pad.w]]:
+			mc.add_theme_constant_override("margin_" + s[0], int(s[1]))
+		mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mc.add_child(inner)
+		b.add_child(mc)
+		mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		# the height follows the text both ways: it is only known once the width is
+		var fit := func():
+			if not b.has_meta("base"):
+				b.set_meta("base", b.custom_minimum_size.y)
+			b.custom_minimum_size.y = maxf(b.get_meta("base"), mc.get_combined_minimum_size().y)
+		mc.minimum_size_changed.connect(fit)
+		fit.call_deferred()
+	return b
+
+static func restyle(b: Button, style: StyleBox) -> void:
+	for st in ["normal", "hover", "disabled", "focus"]:
+		b.add_theme_stylebox_override(st, style)
+	var down := style.duplicate() as StyleBoxFlat
+	if down:
+		down.bg_color = down.bg_color.lightened(0.1)
+	for st in ["pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(st, down if down else style)
+
+## the big orange or dark buttons, with an optional small second line
+func go(title: String, small := "", on_press: Callable = Callable(), enabled := true, sub := false, h := 44.0) -> Button:
+	var v := vbox()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	var bg: Color = Color("36272f") if sub or not enabled else GO
+	var fg: Color = INK if sub else (DARK if enabled else SOFT)
+	v.add_child(lbl(title, 15, fg, 600 if not sub else 500, HORIZONTAL_ALIGNMENT_CENTER))
+	if small != "":
+		v.add_child(lbl(small, 13, fg, 500, HORIZONTAL_ALIGNMENT_CENTER, true))
+	var b := button(box(bg), on_press, v, Vector4(4, 5, 4, 5))
+	b.custom_minimum_size.y = h
+	return b
+
+# ---- the dig screen ----
+func setup(main: Node) -> void:
+	m = main
+	sim = main.sim
+	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/ui.json"))
+	size = Vector2(WD, HT)
+	scale = Vector2.ONE * (300.0 / WD)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hud)
+	_top()
+	_bottom()
+	_toast_build()
+	_nav()
+
+func _shadow(l: Label) -> Label:
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.add_theme_constant_override("shadow_outline_size", 3)
+	return l
+
+func _put(l: Label, x: float, y: float, w: float, h: float) -> Label:
+	hud.add_child(at(_shadow(l), x, y, w, h))
+	return l
+
+func _top() -> void:
+	gold_l = _put(lbl("0", 24, INK, 600), 16, 12, 120, 29)
+	hud.add_child(at(svg(COIN, 20, 20, Vector2(15, 15)), 16, 44, 15, 15))
+	_put(lbl("gold", 13, Color("e2d5cc")), 35, 43, 60, 16)
+	depth_l = _put(lbl("0 m", 24, INK, 600, HORIZONTAL_ALIGNMENT_RIGHT), 224, 12, 120, 29)
+	layer_l = _put(lbl("", 13, Color("e2d5cc"), 400, HORIZONTAL_ALIGNMENT_RIGHT), 204, 43, 140, 16)
+	hud.add_child(at(panel(box(Color(1, 1, 1, 0.11), 3)), 16, 68, 328, 5))
+	od_fill = panel(box(Color("8ff5ff"), 3))
+	hud.add_child(at(od_fill, 16, 68, 0, 5))
+	od_l = _put(lbl("", 12, Color("bfefff"), 400, HORIZONTAL_ALIGNMENT_CENTER), 0, 75, 360, 16)
+	pz_icon = svg('<path d="M8 5v14M16 5v14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>', 24, 24, Vector2(22, 22))
+	pz = button(box(Color("1c1219d0")), func(): m.set_paused(not m.paused))
+	pz.mouse_filter = Control.MOUSE_FILTER_STOP  # or the tap would also fire the drill
+	hud.add_child(at(pz, 118, 13, 36, 44))
+	pz.add_child(at(pz_icon, 7, 11, 22, 22))
+	x2_l = lbl("×1", 15, INK, 600, HORIZONTAL_ALIGNMENT_CENTER)
+	x2 = button(box(Color("1c1219d0")), func(): m.toggle_speed())
+	x2.mouse_filter = Control.MOUSE_FILTER_STOP
+	hud.add_child(at(x2, 156, 13, 36, 44))
+	x2.add_child(at(x2_l, 0, 13, 36, 18))
+	db = button(box(Color("1c1219d0")), func(): m.open_screen(10))
+	db.mouse_filter = Control.MOUSE_FILTER_STOP
+	hud.add_child(at(db, 194, 13, 36, 44))
+	db.add_child(at(svg('<path d="M5 20v-7M12 20V4M19 20v-11" fill="none" stroke="#ffd08a" stroke-width="4" stroke-linecap="round"/>', 24, 24, Vector2(22, 22)), 7, 11, 22, 22))
+
+func paint_pause() -> void:
+	var v: bool = m.paused
+	var t := svg('<path d="M8 5l11 7-11 7z" fill="none" stroke="#33200a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>' if v else '<path d="M8 5v14M16 5v14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>', 24, 24, Vector2(22, 22))
+	pz_icon.texture = t.texture
+	t.free()
+	restyle(pz, box(GOLD if v else Color("1c1219d0")))
+
+func paint_speed() -> void:
+	var v: bool = sim.speed > 1
+	x2_l.text = "×%d" % int(sim.speed)
+	x2_l.add_theme_color_override("font_color", DARK if v else INK)
+	restyle(x2, box(GOLD if v else Color("1c1219d0")))
+
+func _bottom() -> void:
+	xp_clip = panel(box(Color("1c1219e0"), 10))
+	hud.add_child(at(xp_clip, 12, HT - 162, 336, 20))
+	xp_clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	xp_fill = panel(box(Color("8450dc"), 0))
+	xp_clip.add_child(at(xp_fill, 0, 0, 0, 20))
+	xp_l = lbl("Level 1", 13, INK, 400, HORIZONTAL_ALIGNMENT_CENTER)
+	xp_clip.add_child(at(xp_l, 0, 1, 336, 18))
+	var w := (344.0 - 15) / 4
+	for i in 4:
+		var col: Color = Data.GUNS[i].c
+		var b := button(box(Color("1c1219e8"), 14, Color("3a2c34"), 2), func():
+			if sim.buy(i):
+				m.buzz(35))
+		b.mouse_filter = Control.MOUSE_FILTER_STOP
+		hud.add_child(at(b, 8 + i * (w + 5), HT - 138, w, 62))
+		var clip := panel(box(Color(0, 0, 0, 0.004), 13))
+		clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		b.add_child(at(clip, 1, 1, w - 2, 60))
+		var fill := panel(box(Color(col, 0.2), 0))
+		clip.add_child(at(fill, 0, 0, 0, 60))
+		b.add_child(at(lbl(Data.GUNS[i].n, 13, INK, 500, HORIZONTAL_ALIGNMENT_CENTER), 0, 5, w, 16))
+		var lv := lbl("Lv 1", 15, col, 600, HORIZONTAL_ALIGNMENT_CENTER)
+		b.add_child(at(lv, 0, 21, w, 18))
+		var pr := lbl("", 13, SOFT, 500, HORIZONTAL_ALIGNMENT_CENTER)
+		b.add_child(at(pr, 0, 39, w, 16))
+		var line := panel(box(col, 1))
+		b.add_child(at(line, 4, 57, 0, 3))
+		cards_w.append({"b": b, "lv": lv, "pr": pr, "line": line, "fill": fill, "w": w, "can": null})
+
+func _nav() -> void:
+	nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(nav)
+
+func paint_nav() -> void:
+	for c in nav.get_children():
+		nav.remove_child(c)
+		c.queue_free()
+	tabs.clear()
+	nav.add_child(at(panel(box(Color("1b1119"), 0)), 0, HT - 64, WD, 64))
+	nav.add_child(at(panel(box(Color("3f2e39"), 0)), 0, HT - 64, WD, 1.5))
+	var current: int = m.open if m.open in [2, 4, 5, 6] else 0
+	var list := [[5, "tb", "Skills"], [2, "gb", "Gear"], [0, "dg", "Dig"], [6, "ab", "Awards"], [4, "au", "Settings"]]
+	var unit := 342.0 / 5.45
+	var x := 9.0
+	for t in list:
+		var on: bool = t[0] == current
+		var w := unit * (1.45 if on else 1.0)
+		var h := 72.0 if on else 62.0
+		var style := box(Color("ffc77f") if on else Color(0, 0, 0, 0), 14)
+		style.corner_radius_bottom_left = 0
+		style.corner_radius_bottom_right = 0
+		var o: int = t[0]
+		var b := button(style, func(): m.open_screen(o))
+		b.mouse_filter = Control.MOUSE_FILTER_STOP
+		nav.add_child(at(b, x, HT - h, w, h))
+		var px := 46.0 if on else 31.0
+		var ic := svg('<g stroke="#24141f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">%s</g>' % data.nav[t[1]], 40, 40, Vector2(px, px))
+		b.add_child(at(ic, (w - px) / 2, h - 22 - px - 2, px, px))
+		b.add_child(at(lbl(t[2], 14 if on else 12, DARK if on else SOFT, 600 if on else 400, HORIZONTAL_ALIGNMENT_CENTER), 0, h - 23, w, 15))
+		var dot := panel(box(GREEN, 7, Color("1b1119"), 2))
+		b.add_child(at(dot, w / 2 + 9, 7, 13, 13))
+		var tag := PanelContainer.new()
+		tag.add_theme_stylebox_override("panel", box(Color("ffd35c"), 7, Color(0, 0, 0, 0), 0, Vector4(5, 0, 5, 0)))
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag.add_child(lbl("New", 12, DARK, 600))
+		b.add_child(at(tag, w - 38, 0, 34, 16))
+		tabs.append({"k": t[1], "dot": dot, "new": tag, "on": on})
+		x += w
+	_dots()
+
+func _dots() -> void:
+	for t in tabs:
+		var dot := false
+		var new_ := false
+		match t.k:
+			"tb": dot = Data.TREE.keys().any(func(k): return Meta.can_learn(sim, k))
+			"ab": dot = m.rdy > 0
+			"gb":
+				new_ = sim.new_piece
+				dot = not new_ and range(4).any(func(i): return sim.gear.parts >= Meta.gcost(int(sim.gear.lv[i])))
+		t.dot.visible = dot
+		t.new.visible = new_
+
+# ---- refreshed every frame ----
+func update_hud(delta: float) -> void:
+	gold_l.text = Data.fmt(sim.ore)
+	depth_l.text = "%d m" % sim.front
+	layer_l.text = Data.LAYERS[sim.layer % 5][0]
+	var full := 4.2 + (sim.n("over") + sim.pc(2, 3)) * 1.8
+	var od := clampf(sim.over / full / 100.0 if sim.over else float(sim.charge) / sim.cells_needed(), 0, 1)
+	od_fill.size.x = 328 * od
+	od_fill.visible = od > 0.01
+	od_l.text = "Overdrive %d s, gold ×2" % ceili(sim.over * 0.0166 / sim.speed) if sim.over else ("Overdrive: %d of %d blue cells" % [sim.charge, sim.cells_needed()] if sim.charge else "")
+	xp_fill.size.x = 336 * (1.0 if sim.picking else clampf(sim.xp / sim.need(), 0, 1))
+	restyle_panel(xp_fill, Color("b98aff") if sim.xp_t > 0 else Color("8450dc"))
+	xp_l.text = "Level up" if sim.picking else "Level %d: %s / %s XP%s" % [sim.lvl, Data.fmt(sim.xp), Data.fmt(sim.need()), " to next perk" if sim.pool().size() else ""]
+	for i in 4:
+		var c: Dictionary = cards_w[i]
+		var price := sim.price(i)
+		var can: bool = sim.ore >= price
+		c.lv.text = "Lv %d" % sim.guns[i]
+		c.pr.text = Data.fmt(price)
+		c.line.size.x = (c.w - 8) * (sim.guns[i] % 10) / 10.0
+		c.line.visible = sim.guns[i] % 10 > 0
+		c.fill.size.x = c.w * (minf(1, sim.up_t / maxf(4, sim.upt() / sim.rush)) if i == sim.up_i and sim.gear.auto else 0.0)
+		if c.can != can:
+			c.can = can
+			var col: Color = Data.GUNS[i].c
+			restyle(c.b, box(Color("1c1219").lerp(col, 0.24) if can else Color("1c1219e8"), 14, col if can else Color("3a2c34"), 2))
+			c.pr.add_theme_color_override("font_color", INK if can else SOFT)
+	_dots()
+	if toast and toast.visible:
+		toast_t -= delta
+		if toast_t <= 0:
+			hide_toast()
+	_live(delta)
+
+func restyle_panel(p: Panel, col: Color) -> void:
+	var s := p.get_theme_stylebox("panel") as StyleBoxFlat
+	if s.bg_color != col:
+		s.bg_color = col
+
+## the open menu follows what the dig brings in, at most twice a second and never under a finger
+func _live(delta: float) -> void:
+	live_t += delta
+	if live_t < 0.5 or not refresh_screen.is_valid() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	live_t = 0
+	var key := str([m.open, int(sim.gear.parts), int(sim.gear.sp), sim.gear.own, m.rdy, Sim.gain(sim.front), sim.scrap() if m.open == 2 else 0])
+	if key != live_key:
+		live_key = key
+		refresh_screen.call()
+
+# ---- toast ----
+func _toast_build() -> void:
+	toast = PanelContainer.new()
+	toast.visible = false
+	hud.add_child(toast)
+
+func tell(small: String, title: String, text: String, col: Color, path: String, btn: String, secs: float, act: Callable) -> void:
+	for c in toast.get_children():
+		toast.remove_child(c)
+		c.queue_free()
+	toast.add_theme_stylebox_override("panel", box(Color("1c1219").lerp(col, 0.2), 16, Color(0, 0, 0, 0), 0, Vector4(10, 9, 10, 9)))
+	var row := hbox(10)
+	var ic := icon(path, col, 30)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var mid := vbox()
+	add(mid, [lbl(small, 13, Color("e6dad2"), 400, 0, true), lbl(title, 15, INK, 600, 0, true), lbl(text, 13, Color("e6dad2"), 400, 0, true)])
+	for l in mid.get_children():
+		l.custom_minimum_size.x = 196  # a toast is not inside a container, so wrapping needs its width up front
+	var b := button(box(GO), func():
+		toast_do.call()
+		hide_toast())
+	b.custom_minimum_size = Vector2(64, 44)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.text = btn
+	b.add_theme_font_override("font", font(600))
+	b.add_theme_font_size_override("font_size", 15)
+	for st in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(st, DARK)
+	add(row, [ic, grow(mid), b])
+	toast.add_child(row)
+	toast_do = act
+	toast_t = secs
+	toast.visible = true
+	at(toast, 12, 84, 336, 0)
+
+func hide_toast() -> void:
+	toast.visible = false
+
+# ---- screens ----
+func close_screen() -> void:
+	if screen:
+		remove_child(screen)
+		screen.queue_free()
+		screen = null
+	refresh_screen = Callable()
+
+## a full menu above the bottom bar
+func _sheet(gap: int, pad := Vector4(12, 18, 12, 14)) -> VBoxContainer:
+	close_screen()
+	screen = panel(box(BG, 0))
+	screen.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(screen)
+	move_child(screen, nav.get_index())
+	at(screen, 0, 0, WD, HT - 64)
+	var v := vbox(gap)
+	screen.add_child(at(v, pad.x, pad.y, WD - pad.x - pad.z, HT - 64 - pad.y - pad.w))
+	return v
+
+## a pop-up over everything, its content centred
+func _cover(gap := 14) -> VBoxContainer:
+	close_screen()
+	screen = panel(box(BG, 0))
+	screen.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(screen)
+	at(screen, 0, 0, WD, HT)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	screen.add_child(at(sc, 22, 22, WD - 44, HT - 44))
+	var v := vbox(gap)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	return v
+
+func _header(title: String, right: Control) -> HBoxContainer:
+	var h := hbox()
+	add(h, [grow(lbl(title, 28, INK, 600, 0, false, true)), right])
+	return h
+
+# ---- gear ----
+func show_gear() -> void:
+	var v := _sheet(8, Vector4(12, 18, 12, 16))
+	sim.new_piece = false
+	var q: Dictionary = data.slots[sel]
+	var z: Array = q.it[view_k]
+	var own := sim.has_piece(sel, view_k)
+	var lv: int = int(sim.gear.lv[sel])
+	var c := Meta.gcost(lv)
+	var parts: float = sim.gear.parts
+	var bolt := hbox(5)
+	var bi := svg(BOLT, 20, 20, Vector2(18, 18))
+	bi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add(bolt, [bi, lbl(Meta.bolts(parts), 15, GOLD, 600)])
+	v.add_child(_header("Gear", bolt))
+	v.add_child(_rigs())
+
+	var zc := Color(z[3])
+	var gd := vbox(1)
+	gd.custom_minimum_size.y = 50
+	var line := hbox()
+	add(line, [grow(lbl(z[0], 18, zc, 600)), lbl(Data.RAR[int(z[2])][0] + ("" if own else ", found in crates"), 13, Data.RAR[int(z[2])][1])])
+	add(gd, [line, lbl(z[1], 14, INK, 400, 0, true)])
+	v.add_child(gd)
+
+	var gs := PanelContainer.new()
+	gs.add_theme_stylebox_override("panel", box(PANEL, 12, Color(0, 0, 0, 0), 0, Vector4(12, 9, 12, 9)))
+	var gr := hbox(12)
+	add(gr, [grow(lbl(q.s, 14)), lbl("+%d%% now" % ((lv - 1) * 10), 14), lbl("+%d%% next" % (lv * 10), 14, GREEN, 600)])
+	gs.add_child(gr)
+	v.add_child(gs)
+
+	var two := hbox(7)
+	var ok: bool = parts >= c
+	var al := Meta.all_up(sim)
+	add(two, [grow(go("Upgrade " + q.n.to_lower(), Meta.bolts(c) if ok else "needs " + Meta.bolts(ceilf(c - parts)).replace(" ", " more "), func(): _upgrade(), ok, false, 52)),
+		grow(go("Upgrade all", "+%d level%s, %s" % [al.n, "s" if al.n > 1 else "", Meta.bolts(al.sum)] if al.n else "not enough bolts", func(): _upgrade_all(), al.n > 0, false, 52))])
+	v.add_child(two)
+	var found := 0
+	for k in 4:
+		if sim.has_piece(sel, k):
+			found += 1
+	v.add_child(lbl("%s pieces: %d of 4 found. Tap one to use it." % [q.n, found], 13, SOFT, 400, 0, true))
+
+	var its := hbox(6)
+	var order := [0, 1, 2, 3]
+	order.sort_custom(func(a, b): return a < b if int(q.it[a][2]) == int(q.it[b][2]) else int(q.it[a][2]) < int(q.it[b][2]))
+	for k in order:
+		its.add_child(grow(_piece(q, k)))
+	v.add_child(its)
+
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sp)
+	var g := Sim.gain(sim.front)
+	var es := "Ending a dive gives a permanent boost."
+	if g >= Sim.BOOST:
+		es = "This dive has reached the most boost one dive can give."
+	elif float(sim.gear.pow) > 0:
+		es = "Dive power: +%s%% damage and gold" % _num(sim.gear.pow)
+	if Meta.slow(sim):
+		v.add_child(_end_notice())
+	else:
+		v.add_child(lbl(es, 13, SOFT, 400, 0, true))
+	v.add_child(go("End dive", "%s, %s" % ["+%s%% damage and gold" % _num(g) if g else "boost starts at 100 m", Meta.bolts(sim.scrap())], func(): m.open_screen(7), true, true))
+	refresh_screen = show_gear
+
+## shown above End dive once digging has slowed enough that a new dive pays off
+func _end_notice() -> PanelContainer:
+	var t := vbox(2)
+	add(t, [lbl("End dive recommended", 15, GOLD, 600),
+		lbl("Speed is down to %d m a minute. Your fastest this dive was %d. Ending is recommended below %d." % [Meta.pace(sim), sim.fast, ceili(sim.fast * 0.35)], 13, INK, 500, 0, true)])
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", box(Color("3d2b30"), 12, GO, 2, Vector4(12, 8, 12, 8)))
+	p.add_child(t)
+	return p
+
+static func _num(v: float) -> String:
+	return str(int(v)) if v == floorf(v) else "%.1f" % v
+
+func _rigs() -> Control:
+	var area := Control.new()
+	area.custom_minimum_size = Vector2(336, 176)
+	var eq: Array = sim.gear.eq
+	var col := func(i: int) -> String: return data.slots[i].it[int(eq[i])][3]
+	var drill := "M32 100h26L42 142zM62 100h26L78 142z" if int(eq[0]) == 3 else "M40 104h40L60 146z"
+	var body := '<ellipse cx="60" cy="152" rx="34" ry="6" fill="#0b060b"/><path d="M26 34l-10-16M94 34l10-16" stroke="%s" stroke-width="9" stroke-linecap="round"/><path d="%s" fill="%s"/><path d="M60 118C74 114 104 98 100 58 96 18 24 18 20 58c-4 40 26 56 40 60z" fill="#ffe9c9"/><path d="M23 82c6 22 26 33 37 36 11-3 31-14 37-36z" fill="%s"/><circle cx="60" cy="56" r="22" fill="#2a1a24"/><circle cx="60" cy="56" r="14" fill="%s"/>' % [col.call(3), drill, col.call(0), col.call(1), col.call(2)]
+	var ship := svg(body, 120, 170, Vector2(112, 158))
+	area.add_child(at(ship, 112, 9, 112, 158))
+	for i in 4:
+		var z: Dictionary = data.slots[i]
+		var c := Color(col.call(i))
+		var inner := vbox()
+		inner.alignment = BoxContainer.ALIGNMENT_CENTER
+		add(inner, [center(icon(z.i, c, 30)), lbl(z.n, 14, INK, 600, HORIZONTAL_ALIGNMENT_CENTER), lbl("Level %d" % int(sim.gear.lv[i]), 13, INK, 500, HORIZONTAL_ALIGNMENT_CENTER)])
+		var b := button(box(Color("1c1219").lerp(c, 0.18), 17, c if i == sel else Color(0, 0, 0, 0), 2), func():
+			sel = i
+			view_k = int(sim.gear.eq[i])
+			show_gear(), inner)
+		area.add_child(at(b, 0 if i % 2 == 0 else 244, 0 if i < 2 else 92, 92, 84))
+		if sim.gear.parts >= Meta.gcost(int(sim.gear.lv[i])):
+			var dot := panel(box(GREEN, 10))
+			dot.add_child(at(svg('<path d="M6 10V2M2.5 5.5L6 2l3.5 3.5" fill="none" stroke="#14300a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>', 12, 12, Vector2(12, 12)), 4, 4, 12, 12))
+			b.add_child(at(dot, 67, 5, 20, 20))
+	return area
+
+func _piece(q: Dictionary, k: int) -> Control:
+	var z: Array = q.it[k]
+	var own := sim.has_piece(sel, k)
+	var c := Color(z[3])
+	var used: bool = int(sim.gear.eq[sel]) == k
+	var inner := vbox(2)
+	var ic: TextureRect = icon(z[4] if z.size() > 4 else q.i, c, 30)
+	if not own:
+		ic.modulate.a = 0.4
+	var state := "In use" if used else ("New" if sim.fresh.has(sel * 4 + k) else ("" if own else "To find"))
+	add(inner, [center(ic), lbl(z[0], 13, INK if own else SOFT, 500, HORIZONTAL_ALIGNMENT_CENTER, true), lbl(state, 13, c if own else SOFT, 600 if own else 400, HORIZONTAL_ALIGNMENT_CENTER)])
+	var border: Color = c if used else (Color("56434f") if not own and view_k == k else Color(0, 0, 0, 0))
+	var b := button(box(Color("1c1219").lerp(c, 0.16) if own else Color("251a22"), 12, border, 2), func():
+		view_k = k
+		if sim.has_piece(sel, k):
+			sim.fresh.erase(sel * 4 + k)
+			sim.gear.eq[sel] = k
+			m.ping(8, 0.3, 0.07)
+			m.store()
+		show_gear(), inner, Vector4(3, 7, 3, 6))
+	b.custom_minimum_size.y = 94
+	b.clip_contents = true
+	var bar := panel(box(Data.RAR[int(z[2])][1], 2))
+	b.add_child(at(bar, 8, 1, 62, 3))
+	return b
+
+func _upgrade() -> void:
+	var c := Meta.gcost(int(sim.gear.lv[sel]))
+	if sim.gear.parts < c:
+		return
+	sim.gear.parts -= c
+	sim.gear.lv[sel] = int(sim.gear.lv[sel]) + 1
+	m.ping(12, 0.4, 0.08)
+	m.buzz(35)
+	m.store()
+	show_gear()
+
+func _upgrade_all() -> void:
+	var o := Meta.all_up(sim)
+	if not o.n:
+		return
+	sim.gear.parts -= o.sum
+	sim.gear.lv = o.lv
+	m.chord(4, 0.07)
+	m.buzz(35)
+	m.store()
+	show_gear()
+
+# ---- settings ----
+func _switch(title: String, small: String, on: bool, act: Callable) -> Button:
+	var h := hbox(10)
+	var t := vbox()
+	t.alignment = BoxContainer.ALIGNMENT_CENTER
+	t.add_child(lbl(title, 15, INK, 600))
+	if small != "":
+		t.add_child(lbl(small, 13, SOFT, 500, 0, true))
+	var track := panel(box(Color("6fae58") if on else Color("4b3a45"), 13))
+	track.custom_minimum_size = Vector2(44, 26)
+	track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	track.add_child(at(panel(box(INK, 10)), 21 if on else 3, 3, 20, 20))
+	add(h, [grow(t), track])
+	var b := button(box(PANEL), act, h, Vector4(13, 8, 13, 8))
+	b.custom_minimum_size.y = 44
+	return b
+
+func _chips(list: Array, current: String, columns: int, act: Callable) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = columns
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	for c in list:
+		var on: bool = c[0] == current
+		var key: String = c[0]
+		var b := button(box(Color("3d2b30") if on else PANEL, 12, GO if on else Color(0, 0, 0, 0), 2), func(): act.call(key))
+		b.custom_minimum_size.y = 44
+		b.add_child(at(lbl(c[1], 14, INK, 500, HORIZONTAL_ALIGNMENT_CENTER), 0, 13, (336.0 - 6 * (columns - 1)) / columns, 18))
+		g.add_child(grow(b))
+	return g
+
+func show_settings() -> void:
+	var v := _sheet(7)
+	v.add_child(_header("Settings", Control.new()))
+	v.add_child(lbl("Auto play", 16, INK, 600))
+	v.add_child(_switch("Buy weapon upgrades", "Slower than tapping yourself", sim.gear.auto, func(): _toggle("auto")))
+	v.add_child(_switch("Pick perks", "2.5 seconds to choose another", sim.gear.pick, func(): _toggle("pick")))
+	var pr := [["balanced", "Balanced"], ["beams", "Beams"], ["arcs", "Lightning"], ["blasts", "Blasts"], ["ore", "Gold"]]
+	v.add_child(_chips(pr, sim.gear.prio, 3, func(k):
+		sim.gear.prio = k
+		sim.up_t = 0
+		m.ping(8, 0.3, 0.06)
+		m.store()
+		show_settings()))
+	var about := {"balanced": "One level each, left to right. Gold and damage perks first.", "beams": "Lance first, extra and longer beams.", "arcs": "Arc first, more jumps and overdrive.", "blasts": "Mortar first, more and bigger shells.", "ore": "Drones first, richer nuggets."}
+	v.add_child(lbl(about.get(sim.gear.prio, ""), 13, SOFT, 400, 0, true))
+	v.add_child(lbl("Sound and touch", 16, INK, 600))
+	var two := hbox(7)
+	add(two, [grow(_switch("Sound", "", sim.gear.snd, func(): _toggle("snd"))), grow(_switch("Vibration", "", sim.gear.vib, func(): _toggle("vib")))])
+	v.add_child(two)
+	v.add_child(lbl("Rock and gold look", 16, INK, 600))
+	v.add_child(_chips([["smooth", "Smooth"], ["blocks", "Blocks"]], sim.gear.look, 2, func(k):
+		sim.gear.look = k
+		m.ping(8, 0.3, 0.06)
+		m.store()
+		show_settings()))
+	v.add_child(lbl("App", 16, INK, 600))
+	var box_ := PanelContainer.new()
+	box_.add_theme_stylebox_override("panel", box(PANEL, 12, Color(0, 0, 0, 0), 0, Vector4(12, 11, 12, 11)))
+	var inner := vbox(9)
+	var vt := vbox()
+	var up: Updater = m.up
+	var upd: String = {"idle": "", "checking": "Checking...", "same": "You have the latest version. Checked at %s." % up.checked_at, "new": "Version %s is ready. Your progress is backed up first." % up.ver,
+		"fail": "Couldn't check. Try again when you're online.", "shell": "Version %s needs a newer app." % up.ver, "off": "This browser copy doesn't update itself."}[up.status]
+	var label := "Check for updates"
+	var act := func(): up.check()
+	if not up.app.is_empty():
+		upd = "Underfall app %s is ready." % up.app.name
+		label = "Update app"
+		act = func(): m.open_screen(9)
+	elif up.status == "new":
+		label = "Restart to update"
+		act = func(): m.restart()
+	add(vt, [lbl("Version " + Data.VER, 15, INK, 600), lbl(upd, 13, SOFT, 400, 0, true)])
+	var bs := hbox(7)
+	add(bs, [grow(go(label, "", act, up.status not in ["checking", "off"])), grow(go("Move save", "", func(): m.open_screen(8), true, true))])
+	add(inner, [vt, bs])
+	box_.add_child(inner)
+	v.add_child(box_)
+
+func _toggle(k: String) -> void:
+	sim.gear[k] = not sim.gear[k]
+	if k == "snd":
+		m.sfx.on = sim.gear.snd
+	if k == "vib":
+		m.buzz(45)
+	m.ping(10, 0.3, 0.07)
+	m.store()
+	show_settings()
+
+# ---- skills ----
+class Web:
+	extends Control
+	var lines: Array = []  # [from, to, colour, width]
+	func _draw() -> void:
+		for l in lines:
+			var a: Vector2 = l[0]
+			var b: Vector2 = l[1]
+			var mid := (a.y + b.y) / 2
+			var pts := PackedVector2Array()
+			for i in 17:
+				pts.append(a.bezier_interpolate(Vector2(a.x, mid), Vector2(b.x, mid), b, i / 16.0))
+			draw_polyline(pts, l[2], l[3], true)
+
+func show_tree() -> void:
+	var v := _sheet(9)
+	var sp := int(sim.gear.sp)
+	v.add_child(_header("Skills", lbl("%d point%s" % [sp, "" if sp == 1 else "s"], 15, Color("d9b8ff"), 600)))
+	var intro := hbox(10)
+	var reset := go("Tap again" if sure else "Reset", "", func(): _reset(), true, true)
+	reset.custom_minimum_size.x = 76
+	add(intro, [grow(lbl("Every 50 m you dig earns a point. Skills last for good.", 13, SOFT, 400, 0, true)), reset])
+	v.add_child(intro)
+
+	var web := Web.new()
+	web.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	web.mouse_filter = Control.MOUSE_FILTER_PASS
+	v.add_child(web)
+	var tree: Dictionary = data.tree
+	var place := func():
+		for c in web.get_children():
+			web.remove_child(c)
+			c.queue_free()
+		web.lines.clear()
+		var sz := web.size
+		var pos := func(k: String) -> Vector2: return Vector2(tree[k].x / 100.0 * sz.x, tree[k].y / 100.0 * sz.y)
+		for k in Data.TREE:
+			for u in Data.TREE[k].up:
+				var on := sim.sk(u) > 0
+				var col := Color(tree[k].k) if on else Color("4a3743")
+				col.a = (0.85 if sim.sk(k) else 0.45) if on else 1.0
+				web.lines.append([pos.call(u), pos.call(k), col, 4.0 if on and sim.sk(k) else 2.0])
+		for k in Data.TREE:
+			var l := sim.sk(k)
+			var op := Meta.opened(sim, k)
+			var col := Color(tree[k].k)
+			var st := box(Color("251a22"), 23, Color("56434f"), 2)
+			if l:
+				st = box(Color("251a22").lerp(col, 0.34), 23, col, 2)
+			elif op:
+				st = box(Color("251a22"), 23, Color("251a22").lerp(col, 0.6), 2)
+			if k == tv:
+				st.shadow_color = Color.WHITE
+				st.shadow_size = 3
+			var key: String = k
+			var b := button(st, func():
+				tv = key
+				sure = false
+				show_tree())
+			var p: Vector2 = pos.call(k)
+			web.add_child(at(b, p.x - 23, p.y - 23, 46, 46))
+			b.add_child(at(icon(tree[k].i, col if l or op else Color("8c7a86"), 25, 4.0 * 52 / 25), 10.5, 10.5, 25, 25))  # CSS keeps these strokes 4 px
+			if Meta.can_learn(sim, k):
+				b.add_child(at(panel(box(GREEN, 7, BG, 2)), 36, -3, 13, 13))
+			var mx: int = Data.TREE[k].m
+			if k != "root" and mx != 1:
+				var badge := PanelContainer.new()
+				badge.add_theme_stylebox_override("panel", box(Color("140e14"), 8, Color(0, 0, 0, 0), 0, Vector4(6, 0, 6, 0)))
+				badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				badge.add_child(lbl(str(l) if mx > 1000 else ("Max" if l >= mx else "%d/%d" % [l, mx]), 12))
+				b.add_child(badge)
+				badge.position = Vector2(23 - badge.get_combined_minimum_size().x / 2, 39)
+		web.queue_redraw()
+	web.resized.connect(place)
+
+	var t: Dictionary = tree[tv]
+	var l := sim.sk(tv)
+	var mx: int = Data.TREE[tv].m
+	var maxed := l >= mx
+	var op := Meta.opened(sim, tv)
+	var c := Meta.cost(tv, l)
+	var ok := Meta.can_learn(sim, tv)
+	var gd := vbox(1)
+	gd.custom_minimum_size.y = 84
+	var head := hbox()
+	var lv := "" if tv == "root" else ("Level %d" % l if mx > 1000 else (("Learned" if l else "") if mx == 1 else "Level %d of %d" % [l, mx]))
+	add(head, [grow(lbl(t.n, 18, Color(t.k), 600)), lbl(lv, 13)])
+	add(gd, [head, lbl(t.d, 14, INK, 400, 0, true)])
+	if not op:
+		var ups: Array = Data.TREE[tv].up
+		var need := "Learn any skill in the row above"
+		if ups.size() <= 2:
+			need = "Learn " + " or ".join(ups.map(func(u): return tree[u].n))
+		gd.add_child(lbl(need + " first.", 14, INK, 400, 0, true))
+	elif Meta.value(tv, l) != "":
+		var nx := hbox(14)
+		nx.add_child(lbl("Now " + Meta.value(tv, l), 14))
+		if not maxed:
+			nx.add_child(lbl("Next " + Meta.value(tv, l + 1), 14, GREEN, 600))
+		gd.add_child(nx)
+	v.add_child(gd)
+
+	var al := Meta.learn_all(sim)
+	var nc := Meta.cost(al.next, int(al.lv.get(al.next, 0)))
+	var pts := func(x: int) -> String: return "%d point%s" % [x, "" if x == 1 else "s"]
+	var title := "Pick a skill" if tv == "root" else ("Fully learned" if maxed else ("Level up" if l else "Learn"))
+	var small: String = "to learn it" if tv == "root" else ("" if maxed else ("locked" if not op else (pts.call(c) if ok else "needs %d more point%s" % [c - sp, "" if c - sp == 1 else "s"])))
+	var two := hbox(7)
+	var all_small: String = "%d of %s saved" % [sp, pts.call(nc)] if not al.n else ("%d new, %s" % [al.n, pts.call(al.sum)] if al.fresh == al.n else "+%d level%s, %s" % [al.n, "s" if al.n > 1 else "", pts.call(al.sum)])
+	add(two, [grow(go(title, small, func(): _learn(), ok, false, 52)), grow(go("Learn all", all_small, func(): _learn_all(), al.n > 0, false, 52))])
+	v.add_child(two)
+	refresh_screen = show_tree
+
+func open_tree() -> void:
+	sure = false
+	if not Meta.can_learn(sim, tv):
+		for k in Data.TREE:
+			if Meta.can_learn(sim, k):
+				tv = k
+				break
+	show_tree()
+
+func _learn() -> void:
+	if not Meta.can_learn(sim, tv):
+		return
+	sim.gear.sp = int(sim.gear.sp) - Meta.cost(tv, sim.sk(tv))
+	sim.gear.tree[tv] = sim.sk(tv) + 1
+	sure = false
+	m.chord(3, 0.07)
+	m.buzz(35)
+	m.store()
+	show_tree()
+
+## with nothing affordable it points at the skill it is saving for
+func _learn_all() -> void:
+	var o := Meta.learn_all(sim)
+	sure = false
+	if not o.n:
+		tv = o.next
+		show_tree()
+		return
+	sim.gear.sp = int(sim.gear.sp) - o.sum
+	sim.gear.tree = o.lv
+	m.chord(4, 0.07)
+	m.buzz(35)
+	m.store()
+	show_tree()
+
+func _reset() -> void:
+	if not sure:
+		sure = true
+		show_tree()
+		return
+	Meta.reset_tree(sim)
+	sure = false
+	tv = "b1"
+	m.store()
+	show_tree()
+
+# ---- awards ----
+func show_awards(keep_scroll := -1) -> void:
+	var old := 0
+	if screen and screen.has_meta("sc"):
+		old = screen.get_meta("sc").scroll_vertical
+	var v := _sheet(9)
+	var stars := sim.stars
+	v.add_child(_header("Achievements", lbl("%d star%s" % [stars, "" if stars == 1 else "s"], 15, Color("ffd35c"), 600)))
+	v.add_child(lbl("Each star adds 1%% gold for good%s." % (": +%d%% now" % stars if stars else ""), 13, SOFT, 400, 0, true))
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var list := vbox(7)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(list)
+	v.add_child(sc)
+	screen.set_meta("sc", sc)
+	var weight := {}
+	for k in Meta.feat_keys():
+		weight[k] = 9.0 if Meta.ready(sim, k) else (-1.0 if Meta.once(k) and Meta.got(sim, k) else Meta.progress(sim, k) / Meta.goal(k, Meta.got(sim, k)))
+	var keys := Meta.feat_keys()
+	keys.sort_custom(func(a, b): return weight[a] > weight[b])
+	var any := false
+	for k in keys:
+		any = any or Meta.ready(sim, k) > 0
+		list.add_child(_award(k))
+	v.add_child(go("Collect all", "", func():
+		for k in Meta.feat_keys():
+			m.claim(k)
+		show_awards(), any))
+	sc.set_deferred("scroll_vertical", old if keep_scroll < 0 else keep_scroll)
+	refresh_screen = show_awards
+
+func _award(k: String) -> Control:
+	var z: Dictionary = data.feats[k]
+	var col := Color(z.c) if z.get("c") != null else GOLD
+	var c := Meta.ready(sim, k)
+	var fin := Meta.once(k) and Meta.got(sim, k) >= 1
+	var t := 0 if fin else Meta.got(sim, k) + maxi(0, c - 1)
+	var goal := Meta.goal(k, t)
+	var val := minf(goal, Meta.progress(sim, k))
+	var art := PanelContainer.new()
+	art.add_theme_stylebox_override("panel", box(Color("1c1219").lerp(col, 0.24) if c else PANEL, 15, Color(0, 0, 0, 0), 0, Vector4(8, 9, 9, 9)))
+	art.mouse_filter = Control.MOUSE_FILTER_PASS
+	if fin and not c:
+		art.modulate.a = 0.6
+	var row := hbox(10)
+	var med := panel(box(Color("1c1219").lerp(col, 0.22), 20))
+	med.custom_minimum_size = Vector2(40, 40)
+	med.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	med.add_child(at(icon(z.i, col, 23, 4), 8.5, 8.5, 23, 23))
+	if Meta.got(sim, k) and not Meta.once(k):
+		var badge := PanelContainer.new()
+		badge.add_theme_stylebox_override("panel", box(Color("140e14"), 8, Color(0, 0, 0, 0), 0, Vector4(5, 0, 5, 0)))
+		badge.add_child(lbl(str(Meta.got(sim, k)), 12, Color("ffd35c"), 600, HORIZONTAL_ALIGNMENT_CENTER))
+		med.add_child(badge)
+		badge.position = Vector2(20 - badge.get_combined_minimum_size().x / 2, 30)
+	var mid := vbox(1)
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	var prog := panel(box(Color("140e14"), 9))
+	prog.custom_minimum_size = Vector2(0, 17)
+	var bar := panel(box(Color("140e14").lerp(col, 0.48), 9))
+	prog.add_child(bar)
+	var pl := lbl("Done" if fin else "%s / %s" % [Meta.trim(floorf(val)), Meta.trim(goal)], 12, INK, 400, HORIZONTAL_ALIGNMENT_CENTER)
+	prog.add_child(pl)
+	var part := 1.0 if fin else val / goal
+	prog.resized.connect(func():
+		bar.size = Vector2(prog.size.x * part, 17)
+		bar.visible = part > 0.02
+		at(pl, 0, 0, prog.size.x, 17))
+	add(mid, [lbl(z.n, 15, INK, 600), lbl(Meta.desc(k, goal), 13, SOFT, 400, 0, true), prog])
+	var right: Control
+	if c:
+		var b := go("Collect ×%d" % c if c > 1 else "Collect", Meta.pay(sim, k, c), func():
+			if m.claim(k):
+				show_awards())
+		right = b
+	else:
+		right = lbl("" if fin else Meta.pay(sim, k, 1), 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true)
+	right.custom_minimum_size.x = 82
+	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add(row, [med, grow(mid), right])
+	art.add_child(row)
+	return art
+
+# ---- pop-ups ----
+func _title(v: Control, text: String) -> void:
+	v.add_child(lbl(text, 30, INK, 600, HORIZONTAL_ALIGNMENT_CENTER, true, true))
+
+func _damage_rows(v: Control, small: bool) -> void:
+	var total := 0.0
+	for x in sim.tally:
+		total += x
+	var rows := []
+	for i in 6:
+		if sim.tally[i] > 0:
+			rows.append([i, sim.tally[i]])
+	rows.sort_custom(func(a, b): return a[1] > b[1])
+	var list := vbox(5 if small else 9)
+	for r in rows:
+		var col := Color(DSRC[r[0]][1])
+		var one := vbox(3)
+		var line := hbox(8)
+		var share: float = r[1] / total
+		var pc := lbl("<1%" if share < 0.01 else "%d%%" % roundi(share * 100), 14 if small else 15, INK, 600, HORIZONTAL_ALIGNMENT_RIGHT)
+		pc.custom_minimum_size.x = 46
+		add(line, [grow(lbl(DSRC[r[0]][0], 14 if small else 15, INK, 600)), lbl(Data.fmt(r[1]), 14, SOFT), pc])
+		var track := panel(box(Color("3a2933"), 4))
+		var h := 5.0 if small else 7.0
+		track.custom_minimum_size.y = h
+		var fill := panel(box(col, 4))
+		track.add_child(fill)
+		var part: float = r[1] / rows[0][1]
+		track.resized.connect(func(): fill.size = Vector2(track.size.x * part, h))
+		add(one, [line, track])
+		list.add_child(one)
+	if rows.is_empty():
+		list.add_child(lbl("Nothing yet. Dig a little first.", 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(list)
+
+func show_damage() -> void:
+	var v := _cover()
+	_title(v, "Damage this dive")
+	_damage_rows(v, false)
+	v.add_child(lbl("Falling rock is not a weapon. It is chunks you cut loose, which break and hit the ground below.", 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	v.add_child(go("Keep digging", "", func(): m.close()))
+
+func _card(inner: Control) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", box(PANEL, 12, Color(0, 0, 0, 0), 0, Vector4(12, 10, 12, 10)))
+	p.add_child(inner)
+	return p
+
+func show_end() -> void:
+	var v := _cover(11)
+	_title(v, "End this dive?")
+	var g := Sim.gain(sim.front)
+	var pw: float = sim.gear.pow
+	var boost := vbox()
+	add(boost, [lbl("+%s%% damage and gold" % _num(g) if g else "No boost yet", 22, GOLD, 600, HORIZONTAL_ALIGNMENT_CENTER, true),
+		lbl("For good%s. %s now.%s" % [", %s%% in total" % _num(roundf((pw + g) * 10) / 10) if pw else "", Meta.bolts(sim.scrap()), " This is the most one dive gives." if g >= Sim.BOOST else ""] if g else "It starts at 100 m and grows with depth. You still get %s." % Meta.bolts(sim.scrap()), 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true)])
+	v.add_child(_card(boost))
+	var kl := vbox(4)
+	for r in [["Keep", "gear, bolts, skills, awards, boosts"], ["Start over", "depth, gold, weapon levels, perks"]]:
+		var line := hbox(5)
+		add(line, [lbl(r[0], 14, GOLD, 600), grow(lbl(r[1], 14, INK, 400, 0, true))])
+		kl.add_child(line)
+	v.add_child(_card(kl))
+	_damage_rows(v, true)
+	var pace := Meta.pace(sim)
+	var t := "" if pace < 0 else "You dig %d m a minute now. Your fastest this dive was %d. " % [pace, sim.fast]
+	var why := t + ("That is still a good speed, so there is no hurry." if t != "" else "Worth doing once digging takes much longer than it did at the start.")
+	if sim.front < 300:
+		why = "It is early to stop. The first few hundred metres are the easy part."
+	elif Meta.slow(sim):
+		why = t + "That is slow: a new dive goes fast again and earns skill points quicker."
+	v.add_child(lbl(why, 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	# hold for 1.1 s; letting go cancels
+	var hold := button(box(GO))
+	hold.custom_minimum_size.y = 44
+	var fill := panel(box(Color("f0824a"), 12))
+	hold.add_child(at(fill, 0, 0, 0, 44))
+	hold.add_child(at(lbl("Hold to end dive", 15, DARK, 600, HORIZONTAL_ALIGNMENT_CENTER), 0, 12, WD - 44, 20))
+	var tw := {"t": null}
+	hold.button_down.connect(func():
+		m.buzz(28)
+		tw.t = hold.create_tween()
+		tw.t.tween_property(fill, "size:x", hold.size.x, 1.1)
+		tw.t.tween_callback(func():
+			m.buzz(80)
+			m.end_dive()))
+	hold.button_up.connect(func():
+		if tw.t and tw.t.is_running():
+			tw.t.kill()
+			fill.size.x = 0)
+	v.add_child(hold)
+	v.add_child(go("Keep digging", "", func(): m.open_screen(2), true, true))
+
+func show_move() -> void:
+	var v := _cover()
+	_title(v, "Move your save")
+	v.add_child(lbl("Copy this code to your other device, paste it there and tap Load.", 15, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	var box_ := TextEdit.new()
+	box_.custom_minimum_size.y = 120
+	box_.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	box_.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	box_.add_theme_font_size_override("font_size", 12)
+	box_.add_theme_stylebox_override("normal", box(Color("140e14"), 12, Color("56434f"), 2, Vector4(10, 10, 10, 10)))
+	box_.text = m.save_code()
+	v.add_child(box_)
+	var note := lbl("", 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true)
+	v.add_child(note)
+	v.add_child(go("Copy code", "", func():
+		DisplayServer.clipboard_set(box_.text)
+		note.text = "Copied."))
+	var again := {"code": ""}
+	v.add_child(go("Load pasted code", "", func():
+		var q = m.read_code(box_.text)
+		if q == null:
+			note.text = "That isn't a full save code. Copy it again and paste all of it."
+		elif again.code != box_.text:
+			again.code = box_.text
+			note.text = "Best %d m, %d bolts. This replaces the save here. Tap Load again to do it." % [int(q.get("best", 0)), int(q.get("parts", 0))]
+		else:
+			m.load_code(q), true, true))
+	v.add_child(go("Close", "", func(): m.open_screen(4), true, true))
+
+func show_away(h: Dictionary) -> void:
+	var v := _cover()
+	_title(v, "While you were away")
+	var hours: float = h.hours
+	var d := floori(hours)
+	v.add_child(lbl("Your ship kept digging at %d m for %s%d min." % [sim.front, "%d h " % d if d else "", floori(fmod(hours, 1.0) * 60)], 15, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	v.add_child(center(svg(data.away, 120, 120, Vector2(120, 120))))
+	var dl := hbox()
+	var cols := [["+" + Data.fmt(h.ore), "gold", GOLD], ["+" + Data.fmt(h.parts), "bolts", Color("8fdcc2")], ["+" + Data.fmt(h.xp), "XP", Color("8dea5a")]]
+	for c in cols:
+		if c[1] == "XP" and h.xp <= 0:
+			continue
+		var one := vbox()
+		add(one, [lbl(c[0], 24, c[2], 400, HORIZONTAL_ALIGNMENT_CENTER), lbl(c[1], 15, INK, 400, HORIZONTAL_ALIGNMENT_CENTER)])
+		dl.add_child(grow(one))
+	v.add_child(dl)
+	var cap := panel(box(Color("3a2933"), 4))
+	cap.custom_minimum_size.y = 8
+	var fill := panel(box(Color("84d3ba"), 4))
+	cap.add_child(fill)
+	var part: float = h.bar
+	cap.resized.connect(func(): fill.size = Vector2(cap.size.x * part, 8))
+	v.add_child(cap)
+	var full := Meta.cap(sim)
+	v.add_child(lbl("Storage is full. It holds %d hours." % full if hours >= full else "Storage fills up after %d hours." % full, 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	v.add_child(go("Collect", "", func(): m.collect()))
+
+# ---- update pop-up ----
+func show_update() -> void:
+	var v := _cover()
+	var up: Updater = m.up
+	var is_app := not up.app.is_empty()
+	_title(v, "App update available" if is_app else "Update available")
+	var text := "Version %s is ready. Your progress is backed up first." % up.ver
+	if is_app:
+		text = {"new": "Underfall app %s is ready. Android will ask you to confirm. Your save stays." % up.app.name, "down": "Downloading... %d%%" % up.percent,
+			"ask": "Downloaded. Tap Install in Android's box. If it asks, allow Underfall to install apps.", "bad": "The download didn't work. Try again."}[up.app_status]
+	v.add_child(lbl(text, 15, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	if not is_app:
+		for line in up.news:
+			v.add_child(lbl("• " + str(line), 14, INK, 400, 0, true))
+	if is_app and up.app_status == "down":
+		var track := panel(box(Color("3a2933"), 4))
+		track.custom_minimum_size.y = 8
+		var fill := panel(box(GO, 4))
+		track.add_child(fill)
+		var part := up.percent / 100.0
+		track.resized.connect(func(): fill.size = Vector2(track.size.x * part, 8))
+		v.add_child(track)
+	var yes := "Update now"
+	if is_app and up.app_status == "ask":
+		yes = "Install"
+	v.add_child(go(yes, "", func():
+		if is_app:
+			up.install()
+		else:
+			m.restart(), up.app_status != "down"))
+	v.add_child(go("Later", "", func(): m.later(), up.app_status != "down", true))
+
+# ---- perk choice ----
+func show_pick(options: Array) -> void:
+	hide_pick()
+	pick = panel(box(Color("0b060bcc"), 0))
+	pick.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(pick)
+	at(pick, 0, 0, WD, HT)
+	var v := vbox(14)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	pick.add_child(at(v, 9, 0, 342, HT))
+	_title(v, "Level up")
+	var row := hbox(7)
+	pick_fill = null
+	for d in options:
+		var col: Color = Data.RAR[d[3]][1]
+		var key: String = d[0]
+		var inner := vbox(7)
+		var have := sim.n(key)
+		var last := lbl("Have %d" % have if have else Data.RAR[d[3]][0], 13, col, 400, HORIZONTAL_ALIGNMENT_CENTER)
+		last.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+		add(inner, [center(icon(data.deck[key], col, 52, 3.4)), lbl(d[1], 15, INK, 600, HORIZONTAL_ALIGNMENT_CENTER, true), lbl(Data.perk_text(key, have, sim), 13, Color("e6dad2"), 500, HORIZONTAL_ALIGNMENT_CENTER, true), last])
+		var b := button(box(Color("1c1219").lerp(col, 0.26), 18, col, 3), func(): m.tap_perk(key))
+		b.custom_minimum_size.y = 200
+		if key == sim.fav and sim.gear.pick:
+			pick_fill = panel(box(Color(col, 0.22), 15))
+			b.add_child(at(pick_fill, 3, 3, 0, 0))
+		var mc := MarginContainer.new()
+		mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for s in [["left", 6], ["top", 14], ["right", 6], ["bottom", 10]]:
+			mc.add_theme_constant_override("margin_" + s[0], s[1])
+		mc.add_child(inner)
+		b.add_child(mc)
+		mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.add_child(grow(b))
+	v.add_child(row)
+	if sim.gear.pick:
+		v.add_child(lbl("Auto pick: %s. Tap another perk to change it." % sim.prio()[0], 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+
+func pick_progress(p: float) -> void:
+	if pick_fill:
+		var b := pick_fill.get_parent() as Control
+		var h := (b.size.y - 6) * clampf(p, 0, 1)
+		pick_fill.position = Vector2(3, b.size.y - 3 - h)
+		pick_fill.size = Vector2(b.size.x - 6, h)
+
+func hide_pick() -> void:
+	if pick:
+		remove_child(pick)
+		pick.queue_free()
+		pick = null
+		pick_fill = null

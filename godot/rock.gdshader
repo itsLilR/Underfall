@@ -5,13 +5,14 @@ uniform sampler2D cells : filter_nearest;            // one texel per rock cell:
 uniform sampler2D grain : filter_nearest;            // r = brightness grain, g = edge wobble
 uniform float cam;
 uniform float top_row;
+uniform bool soft = false;  // the Smooth look: no block steps or seams
 
 void fragment() {
 	ivec2 size = textureSize(cells, 0);
 	vec2 p = UV * vec2(300.0, 640.0);
 	float world_y = p.y + cam;
-	float bx = floor(p.x / 3.0);
-	float by = floor(world_y / 3.0);
+	float bx = soft ? p.x / 3.0 - 0.5 : floor(p.x / 3.0);
+	float by = soft ? world_y / 3.0 - 0.5 : floor(world_y / 3.0);
 	float fy = ((by + 0.5) * 3.0) / 9.0 - 0.5 - top_row;
 	float fx = ((bx + 0.5) * 3.0 + 3.0) / 9.0 + 0.5;
 	int i = int(floor(fx));
@@ -23,23 +24,23 @@ void fragment() {
 	}
 	vec4 A = texelFetch(cells, ivec2(i, j), 0);
 	vec4 B = texelFetch(cells, ivec2(i + 1, j), 0);
-	vec4 E = texelFetch(cells, ivec2(i, j + 1), 0);
+	vec4 Q = texelFetch(cells, ivec2(i, j + 1), 0);
 	vec4 G = texelFetch(cells, ivec2(i + 1, j + 1), 0);
 	ivec2 n = ivec2(int(mod(bx, 64.0)), int(mod(by, 64.0)));
 	vec2 gr = texelFetch(grain, n, 0).rg;
-	float z = (A.a * (1.0 - u) + B.a * u) * (1.0 - v) + (E.a * (1.0 - u) + G.a * u) * v + (gr.g - 0.5) * 0.3;
+	float z = (A.a * (1.0 - u) + B.a * u) * (1.0 - v) + (Q.a * (1.0 - u) + G.a * u) * v + (gr.g - 0.5) * 0.3;
 	if (z < 0.5) {
 		discard;
 	}
 	float wa = (1.0 - u) * (1.0 - v) * (A.a > 0.5 ? 1.0 : 0.04);
 	float wb = u * (1.0 - v) * (B.a > 0.5 ? 1.0 : 0.04);
-	float we = (1.0 - u) * v * (E.a > 0.5 ? 1.0 : 0.04);
+	float we = (1.0 - u) * v * (Q.a > 0.5 ? 1.0 : 0.04);
 	float wg = u * v * (G.a > 0.5 ? 1.0 : 0.04);
-	vec3 l = (A.rgb * wa + B.rgb * wb + E.rgb * we + G.rgb * wg) / (wa + wb + we + wg);
+	vec3 l = (A.rgb * wa + B.rgb * wb + Q.rgb * we + G.rgb * wg) / (wa + wb + we + wg);
 	float lit = z < 0.68 ? 1.0 : (z < 0.84 ? 0.6 : (z < 0.95 ? 0.25 : 0.0));
 	float m = 0.95 + floor(gr.r * 3.0) * 0.045;
 	vec3 col = (l * 1.15 + 16.0 / 255.0) * m + lit * (30.0 / 255.0 + l * 0.38);
-	if (p.x - bx * 3.0 > 2.5 || world_y - by * 3.0 > 2.5) {
+	if (!soft && (p.x - bx * 3.0 > 2.5 || world_y - by * 3.0 > 2.5)) {
 		col *= 0.86;  // thin seams between blocks
 	}
 	COLOR = vec4(min(col, vec3(1.0)), 1.0);

@@ -1,5 +1,5 @@
 extends Node2D
-## Game loop, input, saving and the on-screen controls.
+## Game loop, input, saving and which screen is open. The screens themselves are in ui.gd.
 
 const View := preload("res://scripts/view.gd")
 const Sfx := preload("res://scripts/sfx.gd")
@@ -8,7 +8,10 @@ const SAVE := "user://save.json"
 var sim := Sim.new()
 var view := View.new()
 var sfx := Sfx.new()
-var ui := CanvasLayer.new()
+var ui := UI.new()
+var layer_ := CanvasLayer.new()
+var up := Updater.new()
+var drawn := 0
 var paused := false
 var acc := 0.0
 var picked_ms := 0.0  # game time the perk choice has been up
@@ -16,49 +19,56 @@ var shown_ms := 0.0
 var press = null  # where the finger went down
 var save_in := 5.0
 var bench := false
+var touched := false
 
-var gold_l: Label
-var depth_l: Label
-var layer_l: Label
-var od_bar: ColorRect
-var od_l: Label
-var xp_bar: ColorRect
-var xp_l: Label
-var pause_b: Button
-var speed_b: Button
-var sound_b: Button
-var end_b: Button
-var weapon_b: Array[Button] = []
-var pick_box: Control
-var cards := HBoxContainer.new()
-var fill_bars: Array[ColorRect] = []
-var end_hold := 0.0
+# 0 dig, 2 gear, 3 away reward, 4 settings, 5 skills, 6 awards, 7 end dive, 8 move save, 9 update, 10 damage
+var open := 0
+var rdy := 0
+var haul = null
+var told = null
+var told_at := -100000
+var check_tick := 0
+var left_at := 0.0
+var from_ver := ""
 
 func _ready() -> void:
 	bench = OS.get_cmdline_user_args().has("--bench")
-	if not bench:
-		_load()
+	var was := 0.0 if bench else _load()
+	Meta.trim_tree(sim)
 	view.sim = sim
 	add_child(view)
 	add_child(sfx)
-	add_child(ui)
+	add_child(layer_)
+	layer_.add_child(ui)
+	ui.setup(self)
 	sfx.on = bool(sim.gear.snd)
 	sim.sound.connect(sfx.ping)
-	sim.gold_ting.connect(sfx.ting)
+	sim.gold_ting.connect(func(f): if open == 0: sfx.ting(f))
 	sim.dealt.connect(_deal)
-	_build_ui()
+	sim.piece_found.connect(_piece)
+	_check()
+	ui.paint_nav()
+	add_child(up)
+	up.changed.connect(_update_changed)
+	if not bench:
+		up.check()
+	if was > 1.0 / 12:
+		_away(was)
 
-func _load() -> void:
+## returns the hours since the save was written
+func _load() -> float:
 	if not FileAccess.file_exists(SAVE):
-		return
+		return 0.0
 	var q = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	if q is Dictionary:
-		sim.from_save(q)
-	else:
+	if not q is Dictionary:
 		DirAccess.copy_absolute(SAVE, SAVE + ".unread")  # never just overwrite a save that cannot be read
+		return 0.0
+	sim.from_save(q)
+	touched = true
+	return (Time.get_unix_time_from_system() * 1000 - float(q.get("seen", Time.get_unix_time_from_system() * 1000))) / 3.6e6 if q.get("dive") else 0.0
 
-func _store() -> void:
-	if bench:
+func store() -> void:
+	if bench or haul != null:
 		return
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
@@ -66,50 +76,252 @@ func _store() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_store()
+		left_at = Time.get_unix_time_from_system()
+		store()
+	elif what == NOTIFICATION_APPLICATION_RESUMED and left_at > 0:
+		var h := (Time.get_unix_time_from_system() - left_at) / 3600.0
+		left_at = 0
+		if up.last_check >= 0 and Time.get_ticks_msec() / 1000.0 - up.last_check > 900:
+			up.check()
+		if h > 1.0 / 12 and open in [0, 2, 4, 5, 6]:
+			_away(h)
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if open == 7:
+			open_screen(2)
+		elif open == 8:
+			open_screen(4)
+		elif open == 9:
+			later()
+		elif open == 10 or open in [2, 4, 5, 6]:
+			close()
+		elif open == 0:
+			store()
+			get_tree().quit()
+
+# ---- screens ----
+func close() -> void:
+	open_screen(0)
+
+func open_screen(o: int) -> void:
+	if sim.picking or (open == 3 and haul != null):
+		return
+	if o == 10 and open != 0:
+		return
+	if open != o:
+		ping(6, 0.18, 0.04, true)
+	open = o
+	press = null
+	sim.held = null
+	sim.quiet = open in [2, 4, 5, 6]
+	ui.close_screen()
+	ui.hide_toast()
+	match o:
+		2:
+			ui.view_k = int(sim.gear.eq[ui.sel])
+			ui.show_gear()
+		4: ui.show_settings()
+		5: ui.open_tree()
+		6:
+			_check()
+			ui.show_awards(0)
+		7: ui.show_end()
+		8: ui.show_move()
+		9: ui.show_update()
+		10: ui.show_damage()
+	ui.paint_nav()
+
+func _away(h: float, sample := false) -> void:
+	haul = Meta.haul(sim, h, sample)
+	open = 3
+	sim.held = null
+	sim.quiet = false
+	ui.hide_pick()
+	ui.show_away(haul)
+	ui.paint_nav()
+
+func collect() -> void:
+	if haul == null:
+		return
+	touched = true
+	sim.gear.parts += haul.parts
+	sim.xp += haul.xp
+	sim.xp_t = 8
+	sim.stat("ore", haul.ore)
+	sim.stat("hours", haul.h)
+	for i in 24:
+		var a := i / 24.0 * TAU
+		sim.loot.append({"x": sim.ship.x + cos(a) * 60, "y": sim.ship.y + sin(a) * 60, "a": cos(a) * 0.8, "b": sin(a) * 0.8, "l": 0, "s": 3.6, "v": haul.ore / 24, "c": Color("ffd98a")})
+	haul = null
+	chord(4, 0.07)
+	close()
+	if sim.picking:
+		_deal(sim.options)
+	store()
+
+func end_dive() -> void:
+	sim.end_dive()
+	set_paused(false)
+	open = 2
+	close()
+	store()
+
+# ---- sound and buzz ----
+func ping(i: int, d: float, v: float, sine := false) -> void:
+	sfx.ping(sim.pit(i), d, v, "sine" if sine else "triangle", 0)
+
+func chord(count: int, v: float) -> void:
+	for i in count:
+		get_tree().create_timer(i * 0.08).timeout.connect(func(): ping(9 + i * 2, 0.4, v, true))
+
+func buzz(ms: int) -> void:
+	if sim.gear.vib:
+		Input.vibrate_handheld(ms)
+
+func set_paused(v: bool) -> void:
+	paused = v
+	ui.paint_pause()
+
+func toggle_speed() -> void:
+	sim.speed = 1.0 if sim.speed > 1 else 2.0
+	ui.paint_speed()
+
+# ---- awards and crates ----
+func claim(k: String) -> int:
+	var q := Meta.pay(sim, k, Meta.ready(sim, k))
+	var c := Meta.claim(sim, k)
+	if c:
+		chord(3, 0.06)
+		buzz(35)
+		sim.txt.append({"x": clampf(sim.ship.x, 80, 220), "y": sim.ship.y + 100, "l": 110, "s": "+" + q, "c": Color("ffe3b0"), "big": false})
+		_check()
+		store()
+	return c
+
+## twice a second: count the day, count what is ready, and mention a newly reached one now and then
+func _check() -> void:
+	var day := Time.get_date_string_from_system()
+	if str(sim.gear.day) != day:
+		sim.gear.day = day
+		sim.stat("days")
+	rdy = 0
+	var now := {}
+	var hit := ""
+	for k in Meta.feat_keys():
+		var c := Meta.ready(sim, k)
+		if not c:
+			continue
+		rdy += c
+		var id: String = k + str(Meta.got(sim, k) + c)
+		now[id] = true
+		if told != null and not told.has(id):
+			hit = k
+	if hit != "" and open == 0 and sim.tick - told_at > 1800 * sim.speed and not ui.toast.visible:
+		told_at = sim.tick
+		ping(11, 0.45, 0.06, true)
+		var z: Dictionary = ui.data.feats[hit]
+		var key := hit
+		ui.tell("Achievement", z.n, Meta.desc(key, Meta.goal(key, Meta.got(sim, key) + Meta.ready(sim, key) - 1)), Color(z.c), z.i, "Collect", 6.0, func(): claim(key))
+	told = now
+
+func _piece(slot: int, k: int) -> void:
+	if open != 2:
+		ui.sel = slot
+	var z: Array = ui.data.slots[slot].it[k]
+	var worn: Array = ui.data.slots[slot].it[int(sim.gear.eq[slot])]
+	if int(z[2]) > int(worn[2]) and open == 0:
+		ui.tell("New %s piece, %s" % [ui.data.slots[slot].n.to_lower(), str(Data.RAR[int(z[2])][0]).to_lower()], z[0], z[1], Color(z[3]), z[4] if z.size() > 4 else ui.data.slots[slot].i, "Use it", 8.0, func():
+			sim.gear.eq[slot] = k
+			sim.fresh.erase(slot * 4 + k)
+			ping(12, 0.35, 0.08, true)
+			store())
+	else:
+		sim.txt.append({"x": clampf(sim.ship.x, 80, 220), "y": sim.ship.y + 100, "l": 110, "s": "Crate: %s" % z[0], "c": Color("ffe3b0"), "big": false})
+	store()
+
+# ---- perks ----
+func _deal(options: Array) -> void:
+	picked_ms = 0
+	shown_ms = 0
+	press = null
+	if open == 10:
+		close()
+	ui.show_pick(options)
+
+func tap_perk(k: String) -> void:
+	if shown_ms > 450:  # so a tapping spree can't pick a card by accident
+		touched = true
+		_choose(k)
+
+func _choose(k: String) -> void:
+	sim.choose(k)
+	ui.hide_pick()
+
+# ---- updates ----
+## what a pop-up would offer: the newer APK first, otherwise the downloaded game update
+func offer() -> String:
+	if not up.app.is_empty():
+		return "app " + str(up.app.name)
+	return "game " + up.ver if up.status == "new" else ""
+
+func _update_changed() -> void:
+	if open == 9:
+		ui.show_update()
+	elif open == 4:
+		ui.show_settings()
+
+func later() -> void:
+	up.later(offer())
+	close()
+
+## start again, so boot.gd can swap the downloaded update in
+func restart() -> void:
+	store()
+	OS.set_restart_on_exit(true)
+	get_tree().quit()
 
 # ---- loop ----
 func _process(delta: float) -> void:
 	var ms := delta * 1000.0
-	acc = 0.0 if paused else minf(50 * sim.speed, acc + ms * sim.speed)
+	var running := not paused and open in [0, 2, 4, 5, 6]
+	acc = minf(50 * sim.speed, acc + ms * sim.speed) if running else 0.0
 	while acc >= 16.6:
 		acc -= 16.6
 		if not sim.picking:
 			sim.step()
-	if sim.picking and not paused:
+			if sim.tick - check_tick >= 30:
+				check_tick = sim.tick
+				_check()
+	if sim.picking and not paused and open == 0:
 		shown_ms += ms
 		if sim.gear.pick:
 			picked_ms += ms * sim.speed
-			var f := cards.get_node_or_null("fav/fill") as ColorRect
-			if f:
-				f.scale.y = minf(1, picked_ms / sim.pick_ms)
+			ui.pick_progress(picked_ms / sim.pick_ms)
 			if picked_ms > sim.pick_ms:
 				_choose(sim.fav)
-	view.refresh()
-	_hud()
-	if end_hold > 0 and end_b.button_pressed:
-		end_hold += delta
-		if end_hold > 1.1:
-			end_hold = 0
-			sim.end_dive()
-			_set_paused(false)
-			_store()
+	drawn += 1
+	if drawn == 120:
+		up.started()
+	if open == 0 and drawn > 60 and not sim.picking and offer() != "" and not up.was_later(offer()):
+		open_screen(9)
+	if open == 0 or open == 10:
+		view.refresh()
+	ui.update_hud(delta)
 	save_in -= delta
 	if save_in <= 0:
 		save_in = 5.0
-		_store()
+		store()
 
 # ---- input: a tap fires at once; dragging past 9 px aims the beam ----
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
-			if paused or sim.picking:
+			if paused or sim.picking or open != 0:
 				return
 			var p: Vector2 = view.to_local(e.position)
 			press = p
+			touched = true
 			sim.fire(p.x, p.y + sim.cam)
-			if sim.gear.vib:
-				Input.vibrate_handheld(50 if sim.taps % 6 == 0 else 28)
+			buzz(50 if sim.taps % 6 == 0 else 28)
 		else:
 			press = null
 			sim.release()
@@ -121,160 +333,33 @@ func _unhandled_input(e: InputEvent) -> void:
 			sim.look = null
 		sim.held = p
 
-# ---- controls ----
-static func _box(bg: Color, radius := 12, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.set_corner_radius_all(radius)
-	s.border_color = border
-	s.set_border_width_all(bw)
-	return s
+# ---- moving a save: the same base64 text as the HTML version ----
+func save_code() -> String:
+	return Marshalls.utf8_to_base64(JSON.stringify(sim.to_save()))
 
-func _label(at: Rect2, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, parent: Node = null) -> Label:
-	var l := Label.new()
-	l.position = at.position
-	l.size = at.size
-	l.horizontal_alignment = align
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	l.add_theme_constant_override("outline_size", 3)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	(parent if parent else ui).add_child(l)
-	return l
+func read_code(text: String):
+	var clean := text.strip_edges().replace("\n", "").replace(" ", "")
+	if clean == "":
+		return null
+	var raw := Marshalls.base64_to_utf8(clean)
+	var json := JSON.new()
+	if raw == "" or json.parse(raw) != OK or not json.data is Dictionary:
+		return null
+	var q: Dictionary = json.data
+	if int(q.get("v", 0)) != 2:
+		return null
+	for k in ["lv", "eq", "own"]:
+		if not q.get(k) is Array or q[k].size() != 4:
+			return null
+	return q
 
-func _button(at: Rect2, text: String, bg := Color("1c1219d0"), size := 14) -> Button:
-	var b := Button.new()
-	b.position = at.position
-	b.size = at.size
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", size)
-	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		b.add_theme_stylebox_override(st, _box(bg.lightened(0.12) if st.contains("pressed") else bg))
-	ui.add_child(b)
-	return b
-
-func _rect(at: Rect2, col: Color, parent: Node = null) -> ColorRect:
-	var r := ColorRect.new()
-	r.position = at.position
-	r.size = at.size
-	r.color = col
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	(parent if parent else ui).add_child(r)
-	return r
-
-func _build_ui() -> void:
-	gold_l = _label(Rect2(14, 10, 110, 30), 22, Data.RAR[0][1].lerp(Color.WHITE, 0.6))
-	_label(Rect2(14, 38, 110, 18), 13, Color("e2d5cc")).text = "gold"
-	depth_l = _label(Rect2(196, 10, 90, 30), 22, Color("fdf1dc"), HORIZONTAL_ALIGNMENT_RIGHT)
-	layer_l = _label(Rect2(166, 38, 120, 18), 13, Color("e2d5cc"), HORIZONTAL_ALIGNMENT_RIGHT)
-	pause_b = _button(Rect2(100, 13, 36, 40), "II")
-	speed_b = _button(Rect2(138, 13, 36, 40), "×1")
-	pause_b.pressed.connect(func(): _set_paused(not paused))
-	speed_b.pressed.connect(func():
-		sim.speed = 1.0 if sim.speed > 1 else 2.0
-		speed_b.text = "×%d" % int(sim.speed))
-	_rect(Rect2(16, 68, 268, 5), Color(1, 1, 1, 0.11))
-	od_bar = _rect(Rect2(16, 68, 0, 5), Color("8ff5ff"))
-	od_l = _label(Rect2(0, 75, 300, 16), 12, Color("bfefff"), HORIZONTAL_ALIGNMENT_CENTER)
-
-	_rect(Rect2(12, 498, 276, 20), Color("1c1219e0"))
-	xp_bar = _rect(Rect2(12, 498, 0, 20), Color("8450dc"))
-	xp_l = _label(Rect2(12, 498, 276, 20), 12, Color("fdf1dc"), HORIZONTAL_ALIGNMENT_CENTER)
-	for i in 4:
-		var b := _button(Rect2(8 + i * 72, 522, 68, 56), "", Color("1c1219e8"), 13)
-		b.pressed.connect(func():
-			if sim.buy(i):
-				Input.vibrate_handheld(35))
-		weapon_b.append(b)
-		var f := _rect(Rect2(0, 0, 0, 56), Color(Data.GUNS[i].c, 0.2), b)
-		fill_bars.append(f)
-
-	sound_b = _button(Rect2(8, 590, 90, 40), "")
-	sound_b.pressed.connect(func():
-		sfx.on = not sfx.on
-		sim.gear.snd = sfx.on
-		_store())
-	end_b = _button(Rect2(104, 590, 188, 40), "Hold to end dive", Color("36272f"))
-	end_b.button_down.connect(func(): end_hold = 0.001)
-	end_b.button_up.connect(func(): end_hold = 0.0)
-
-	pick_box = Control.new()
-	pick_box.size = Vector2(300, 640)
-	pick_box.visible = false
-	ui.add_child(pick_box)
-	var dim := _rect(Rect2(0, 62, 300, 578), Color("0b060bcc"), pick_box)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	_label(Rect2(0, 170, 300, 40), 30, Color("fdf1dc"), HORIZONTAL_ALIGNMENT_CENTER, pick_box).text = "Level up"
-	cards.position = Vector2(9, 220)
-	cards.size = Vector2(282, 210)
-	cards.add_theme_constant_override("separation", 7)
-	pick_box.add_child(cards)
-
-func _set_paused(v: bool) -> void:
-	paused = v
-	pause_b.text = "▶" if v else "II"
-
-func _hud() -> void:
-	gold_l.text = Data.fmt(sim.ore)
-	depth_l.text = "%d m" % sim.front
-	layer_l.text = Data.LAYERS[sim.layer % 5][0]
-	var full := 4.2 + (sim.n("over") + sim.pc(2, 3)) * 1.8
-	od_bar.size.x = 268 * clampf(sim.over / full / 100.0 if sim.over else float(sim.charge) / sim.cells_needed(), 0, 1)
-	od_l.text = "Overdrive %d s, gold ×2" % ceili(sim.over * 0.0166 / sim.speed) if sim.over else ("Overdrive: %d of %d blue cells" % [sim.charge, sim.cells_needed()] if sim.charge else "")
-	xp_bar.size.x = 276 * (1.0 if sim.picking else minf(1, sim.xp / sim.need()))
-	xp_l.text = "Level up" if sim.picking else "Level %d: %s / %s XP to next perk" % [sim.lvl, Data.fmt(sim.xp), Data.fmt(sim.need())]
-	for i in 4:
-		weapon_b[i].text = "%s\nLv %d\n%s" % [Data.GUNS[i].n, sim.guns[i], Data.fmt(sim.price(i))]
-		weapon_b[i].modulate = Color.WHITE if sim.ore >= sim.price(i) else Color(0.78, 0.74, 0.76)
-		fill_bars[i].size.x = 68 * (minf(1, sim.up_t / maxf(4, sim.upt() / sim.rush)) if i == sim.up_i and sim.gear.auto else 0.0)
-	sound_b.text = "Sound on" if sfx.on else "Sound off"
-	if pick_box.visible and not sim.picking:
-		pick_box.visible = false
-
-func _deal(options: Array) -> void:
-	picked_ms = 0
-	shown_ms = 0
-	press = null
-	for c in cards.get_children():
-		cards.remove_child(c)
-		c.queue_free()
-	for d in options:
-		var col: Color = Data.RAR[d[3]][1]
-		var b := Button.new()
-		b.name = "fav" if d[0] == sim.fav and sim.gear.pick else d[0]
-		b.custom_minimum_size = Vector2(89, 200)
-		b.focus_mode = Control.FOCUS_NONE
-		for st in ["normal", "hover", "pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(st, _box(Color("1c1219").lerp(col, 0.26), 18, col, 2))
-		if b.name == "fav":
-			var f := ColorRect.new()
-			f.name = "fill"
-			f.color = Color(col, 0.22)
-			f.position = Vector2(2, 2)
-			f.size = Vector2(85, 196)
-			f.scale.y = 0
-			f.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			b.add_child(f)
-		var box := VBoxContainer.new()
-		box.position = Vector2(6, 14)
-		box.size = Vector2(77, 176)
-		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_theme_constant_override("separation", 8)
-		b.add_child(box)
-		for row in [[d[1], 15, Color("fdf1dc")], [Data.perk_text(d[0], sim.n(d[0]), sim), 12, Color("e6dad2")], ["Have %d" % sim.n(d[0]) if sim.n(d[0]) else Data.RAR[d[3]][0], 12, col]]:
-			var l := _label(Rect2(0, 0, 77, 0), row[1], row[2], HORIZONTAL_ALIGNMENT_CENTER, box)
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.custom_minimum_size.x = 77
-			l.text = row[0]
-		var key: String = d[0]
-		b.pressed.connect(func():
-			if shown_ms > 450:  # so a tapping spree can't pick a card by accident
-				_choose(key))
-		cards.add_child(b)
-	pick_box.visible = true
-
-func _choose(k: String) -> void:
-	sim.choose(k)
-	pick_box.visible = false
+func load_code(q: Dictionary) -> void:
+	DirAccess.copy_absolute(SAVE, SAVE + ".before-load")
+	var f := FileAccess.open(SAVE, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(q))
+		f.close()
+		bench = true  # stop anything else writing before the reload
+		get_tree().reload_current_scene.call_deferred()
+		if OS.get_cmdline_user_args().has("--bench"):
+			return

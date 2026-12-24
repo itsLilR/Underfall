@@ -35,10 +35,17 @@ signal gold_ting(freq: float)
 signal buzz(ms: int)
 signal bought(i: int)
 signal dealt(options: Array)
+signal piece_found(slot: int, k: int)
+
+const STATS := ["m", "rock", "gold", "ore", "fall", "big", "over", "slam", "crate", "card", "lvl", "days", "hours", "dives", "gun", "hand", "spec"]
+var quiet := false  # a menu is open: perks are taken at once and nothing sounds
+var fresh := {}  # gear pieces found and not looked at yet
+var stars := 0
+var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -101,6 +108,8 @@ var spark: Array = []
 var gt := {"v": 0.0, "x": 0.0, "y": 0.0}
 
 func _init() -> void:
+	for k in STATS:
+		gear.st[k] = 0
 	rng.randomize()
 	seed_ = int(rng.randf() * 9999)
 
@@ -147,10 +156,15 @@ func deep_x() -> float:
 	return pow(1.08, sk("deep")) * (1.0 + float(gear.pow) / 100.0)
 
 func star_x() -> float:
-	var s := 0
+	return 1.0 + 0.01 * stars
+
+func count_stars() -> void:
+	stars = 0
 	for v in gear.ach.values():
-		s += int(v)
-	return 1.0 + 0.01 * s
+		stars += int(v)
+
+func stat(k: String, v: float = 1.0) -> void:
+	gear.st[k] = float(gear.st.get(k, 0)) + v
 
 func gm(i: int) -> float:
 	return 1.0 + 0.1 * (int(gear.lv[i]) - 1)
@@ -241,7 +255,8 @@ static func cell(x: float, y: float) -> Vector2i:
 	return Vector2i(floori((x - OX) / CS), floori(y / CS))
 
 func _play(f: float, d := 0.12, v := 0.08, wave := "triangle", end := 0.0) -> void:
-	sound.emit(f, d, v, wave, end)
+	if not quiet:
+		sound.emit(f, d, v, wave, end)
 
 func pit(i: int) -> float:
 	const SC := [0, 2, 4, 7, 9]
@@ -262,11 +277,15 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	q.t[c] = 0
 	chain += 1
 	ch_t = 50
+	stat("rock")
+	if t == 2:
+		stat("gold")
 	var v: float = [0, 1, 7, 2, 3, 6][t] * mult(r) * b * (2 if over else 1) * (pow(1.6, n("gold")) * (1 + 0.5 * pc(3, 2)) if t == 2 else 1.0) * gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x()
 	var x := cx(c)
 	var y := cy(r)
 	var hu: float = Data.LAYERS[posmod(floori(float(r) / Data.LAY), 5)][1]
 	carry += v
+	stat("ore", v)
 	if loot.size() > 150:
 		ore += carry
 		carry = 0
@@ -295,6 +314,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 			charge = 0
 			banner = 90
 			banner_text = "Overdrive"
+			stat("over")
 			note = ""
 			if pc(2, 1):
 				booms.append({"c": c, "r": r, "d": 7.5, "p": tough(r) * 2, "w": 3, "s": 4})
@@ -677,6 +697,7 @@ func has_piece(i: int, k: int) -> bool:
 	return (int(gear.own[i]) >> k) & 1 == 1
 
 func unpack() -> void:
+	stat("crate")
 	var left := []
 	for i in 4:
 		for k in 4:
@@ -687,7 +708,9 @@ func unpack() -> void:
 	if left.size() and (left.size() == 12 or r_() < 0.4):
 		var p: Vector2i = left[int(r_() * left.size())]
 		gear.own[p.x] = int(gear.own[p.x]) | (1 << p.y)
-		txt.append({"x": x, "y": ship.y + 100, "l": 110, "s": "New gear piece", "c": Color("ffe3b0"), "big": false})
+		fresh[p.x * 4 + p.y] = true
+		new_piece = true
+		piece_found.emit(p.x, p.y)
 	else:
 		var p := 8 + floori(front / 40.0)
 		gear.parts += p
@@ -724,6 +747,9 @@ func deal() -> void:
 			best = s
 			fav = d[0]
 	options = o
+	if quiet:
+		choose(fav)
+		return
 	picking = true
 	pick_ms = QUICK if rush > 1.5 else PICK
 	held = null
@@ -731,6 +757,7 @@ func deal() -> void:
 	dealt.emit(o)
 
 func choose(k: String) -> void:
+	stat("card")
 	have[k] = n(k) + 1
 	lvl += 1
 	picking = false
@@ -742,6 +769,7 @@ func buy(i: int, self_ := false) -> bool:
 		return false
 	ore -= p
 	guns[i] += 1
+	stat("lvl")
 	if guns[i] % 10 == 0:
 		txt.append({"x": clampf(ship.x, 80, 220), "y": ship.y + 100, "l": 110, "s": "%s power doubled" % Data.GUNS[i].n, "c": Color.WHITE, "big": true})
 	if self_ and rush > 1.5:
@@ -759,6 +787,8 @@ func scrap() -> int:
 	return front / 2
 
 func end_dive() -> void:
+	if front >= 50:
+		stat("dives")
 	gear.parts += scrap()
 	var g := gain(front)
 	gear.pow = roundf((float(gear.pow) + g) * 10) / 10.0
@@ -882,6 +912,9 @@ func step() -> void:
 	if fall.t:
 		fall.t -= 1
 		if fall.t == 0:
+			gear.st.big = maxf(float(gear.st.get("big", 0)), fall.n)
+			if fall.n > 9:
+				stat("fall")
 			if fall.n > 9:
 				txt.append({"x": clampf(fall.x / fall.n, 95, 205), "y": fall.y / fall.n, "l": 70, "s": "Collapse +" + Data.fmt(fall.v), "c": Color.WHITE, "big": true})
 			fall = {"n": 0, "v": 0.0, "x": 0.0, "y": 0.0, "t": 0}
@@ -908,7 +941,9 @@ func step() -> void:
 	else:
 		up_t = 0
 		rush = 1
-	if xp >= need() and not picking:
+	if held != null and tick % 60 == 0:
+		stat("slam")
+	if xp >= need() and not picking and (not quiet or gear.pick):
 		deal()
 
 func _advance() -> void:
@@ -931,6 +966,7 @@ func _advance() -> void:
 			gear.sp = int(gear.sp) + g0
 			txt.append({"x": clampf(ship.x, 80, 220), "y": ship.y + 120, "l": 110, "s": "+%d skill point%s" % [g0, "s" if g0 > 1 else ""], "c": Color("e3c6ff"), "big": true})
 			_play(pit(13), 0.5, 0.07, "sine")
+		stat("m", f - front)
 		front = f
 		gear.best = maxi(int(gear.best), front)
 		var L := front / Data.LAY
@@ -1116,8 +1152,11 @@ func to_save() -> Dictionary:
 
 func from_save(q: Dictionary) -> void:
 	for k in gear.keys():
-		if q.has(k):
+		if k == "st" and q.has(k):
+			gear.st.merge(q.st, true)
+		elif q.has(k):
 			gear[k] = q[k]
+	count_stars()
 	for k in ["lv", "eq", "own"]:
 		gear[k] = gear[k].map(func(v): return int(v))
 	var was = q.get("dive")

@@ -5,3 +5,5 @@ keystore.properties
 local.properties
 build/
 .gradle/
+*.idsig
+.godot/

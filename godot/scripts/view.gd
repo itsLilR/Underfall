@@ -305,7 +305,7 @@ func _things(ci: CanvasItem) -> void:
 		ci.draw_circle(Vector2(o.x, o.y), 24, Color(0.7, 1, 0.88, 0.2))
 		_spr(ci, crate, o.x, o.y, 30)
 	for o in sim.orbs:
-		var h := 112.0 - [0, 1, 2, 3, 2, 1][(int(o.l) >> 3) % 6] * 17.0
+		var h: float = 112.0 - [0, 1, 2, 3, 2, 1][(int(o.l) >> 3) % 6] * 17.0
 		ci.draw_rect(Rect2(o.x - 5, o.y - 5, 10, 10), Sim.hsl(h + 14, 0.85, 0.2))
 		ci.draw_rect(Rect2(o.x - 3.5, o.y - 3.5, 7, 7), Sim.hsl(h, 0.88, 0.5))
 		ci.draw_rect(Rect2(o.x - 2.5, o.y - 2.5, 2.5, 2.5), Sim.hsl(h - 20, 1, 0.88))

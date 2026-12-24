@@ -13,7 +13,7 @@ const GOLD := Color("ffd08a")
 const GO := Color("ffc27a")
 const DARK := Color("33200a")
 const GREEN := Color("a9e08a")
-const DSRC := [["Lance", "ffb057"], ["Arc", "8ff5ff"], ["Mortar", "ff7a55"], ["Drones", "c9f27b"], ["Explosions", "ff5a7a"], ["Falling rock", "c9a2ff"]]
+const DSRC := [["Laser", "ffb057"], ["Arc", "8ff5ff"], ["Mortar", "ff7a55"], ["Drones", "c9f27b"], ["Explosions", "ff5a7a"], ["Falling rock", "c9a2ff"]]
 
 const COIN := '<circle cx="10" cy="10" r="8.5" fill="#ffc83d" stroke="#8f5a14" stroke-width="2"/><circle cx="10" cy="10" r="4.5" fill="none" stroke="#c98a1c" stroke-width="1.8"/>'
 const BOLT := '<path d="M10 1.5l7.4 4.2v8.6L10 18.5l-7.4-4.2V5.7z" fill="#ffd08a"/><circle cx="10" cy="10" r="3.6" fill="#1d131b"/>'
@@ -676,7 +676,7 @@ func show_settings() -> void:
 		m.ping(8, 0.3, 0.06)
 		m.store()
 		show_settings()))
-	var about := {"balanced": "One level each, left to right. Gold and damage perks first.", "beams": "Lance first, extra and longer beams.", "arcs": "Arc first, more jumps and overdrive.", "blasts": "Mortar first, more and bigger shells.", "ore": "Drones first, richer nuggets."}
+	var about := {"balanced": "One level each, left to right. Gold and damage perks first.", "beams": "Laser first, extra and longer beams.", "arcs": "Arc first, more jumps and overdrive.", "blasts": "Mortar first, more and bigger shells.", "ore": "Drones first, richer nuggets."}
 	v.add_child(lbl(about.get(sim.gear.prio, ""), 13, SOFT, 400, 0, true))
 	v.add_child(lbl("Sound and touch", 16, INK, 600))
 	var two := hbox(7)
@@ -743,7 +743,7 @@ func show_tree() -> void:
 	var intro := hbox(10)
 	var reset := go("Tap again" if sure else "Reset", "", func(): _reset(), true, true)
 	reset.custom_minimum_size.x = 76
-	add(intro, [grow(lbl("Every 50 m you dig earns a point. Skills last for good.", 13, SOFT, 400, 0, true)), reset])
+	add(intro, [grow(lbl("First point at 50 m, each next one 10 m further on. Skills last for good.", 13, SOFT, 400, 0, true)), reset])
 	v.add_child(intro)
 
 	var web := Web.new()

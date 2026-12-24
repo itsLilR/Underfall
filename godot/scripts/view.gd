@@ -312,8 +312,9 @@ func _things(ci: CanvasItem) -> void:
 
 func _from(o: float) -> Vector2:
 	var s: Dictionary = sim.ship
-	var d := Sim.TIP - 3 if o == 0 or (sim.pc(0, 3) and absf(o) < 11) else 18.0
-	return Vector2(s.x + s.ax * d - s.ay * o, s.y + s.ay * d + s.ax * o)
+	var d := Sim.TIP - 3 if o == 0 else Sim.TIP - 8
+	var side := clampf(o, -1, 1) * 4
+	return Vector2(s.x + s.ax * d - s.ay * side, s.y + s.ay * d + s.ax * side)
 
 func _glow(ci: CanvasItem) -> void:
 	for s in sim.spark:
@@ -326,9 +327,9 @@ func _glow(ci: CanvasItem) -> void:
 			continue
 		var a := _from(b.o)
 		var z := Vector2(b.x, b.y)
-		ci.draw_line(a, z, Color8(255, 140, 80, 33), 11 * u)
-		ci.draw_line(a, z, Color8(255, 180, 110, 82), 5 * u)
-		ci.draw_line(a, z, Color8(255, 240, 214, 217), 1.8 * u)
+		ci.draw_line(a, z, Color8(255, 140, 80, 33), 22 * u)
+		ci.draw_line(a, z, Color8(255, 180, 110, 82), 10 * u)
+		ci.draw_line(a, z, Color8(255, 240, 214, 217), 3.6 * u)
 		ci.draw_circle(z, 14, Color8(255, 180, 110, 40))
 		ci.draw_circle(z, 7, Color8(255, 210, 150, 70))
 	for b in sim.beams:

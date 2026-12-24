@@ -191,8 +191,15 @@ func need() -> float:
 func cells_needed() -> int:
 	return 4 if sk("s4") else 6
 
-func lances() -> int:
-	return 1 + n("twin") + pc(0, 3)
+static func points_at(m: int) -> int:
+	## point n is reached at 5n² + 45n metres: 50, 110, 180, 260...
+	return int((sqrt(2025.0 + 20.0 * m) - 45.0) / 10.0)
+
+func lances(t := -1) -> int:
+	## 1 laser, or 2/4/6 with Twin laser (half each side); the Twin bit gear adds one
+	if t < 0:
+		t = n("twin")
+	return (2 * t if t else 1) + pc(0, 3)
 
 func drones() -> int:
 	return 2 + n("drone") + bay()
@@ -453,7 +460,7 @@ func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vecto
 func hit(e: Dictionary, z: float) -> void:
 	if not e.has("c"):
 		return
-	z *= Data.BAL[0] * pow(lances(), -0.05)
+	z *= Data.BAL[0] * pow(1 + n("twin") + pc(0, 3), 0.95) / lances()
 	if r_() < 0.05 * sk("b3"):
 		z *= 3
 		for i in 4:
@@ -513,7 +520,7 @@ func fire(x: float, y: float) -> void:
 	var k := lances()
 	for q in k:
 		var e := meet(h, lane(q, k))
-		beams.append({"x": e.x, "y": e.y, "l": 16, "w": 4.0, "o": e.o})
+		beams.append({"x": e.x, "y": e.y, "l": 16, "w": 8.0, "o": e.o})
 		hit(e, 1)
 		if pc(0, 1):
 			rings.append({"x": e.x, "y": e.y, "r": 8.0, "m": 4.2 * CS, "c": Color8(255, 140, 90), "f": true})
@@ -587,7 +594,7 @@ func fan(k: int) -> Array:
 	var out := []
 	for i in k:
 		var o := -lane(i, k)
-		out.append(cast(ship.x - o, ship.y, cos(ang[i]), sin(ang[i]), o))
+		out.append(cast(ship.x - clampf(o, -1, 1) * 4, ship.y, cos(ang[i]), sin(ang[i]), o))
 	return out
 
 func bore() -> void:
@@ -961,7 +968,7 @@ func _advance() -> void:
 			break
 		f += 1
 	if f > front:
-		var g0 := f / 50 - front / 50
+		var g0 := points_at(f) - points_at(front)
 		if g0:
 			gear.sp = int(gear.sp) + g0
 			txt.append({"x": clampf(ship.x, 80, 220), "y": ship.y + 120, "l": 110, "s": "+%d skill point%s" % [g0, "s" if g0 > 1 else ""], "c": Color("e3c6ff"), "big": true})

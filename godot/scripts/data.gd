@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.17.0"
-const NEWS := ["The game is rebuilt in Godot, with the same screens", "It can now update itself from Settings", "Gear shows a notice when ending the dive is recommended"]
+const VER := "0.18.0"
+const NEWS := ["Lance is now Laser: thicker beams from the drill bit", "Twin laser gives 2, 4 and 6 beams", "Skill points now need more depth each time"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -13,7 +13,7 @@ const LAYERS := [["Rust shelf", 10.0], ["Cobalt deep", 222.0], ["Moss vault", 16
 const LAY := 100
 
 const GUNS := [
-	{"n": "Lance", "b": 9.0, "cost": 150.0, "c": Color("ffb057")},
+	{"n": "Laser", "b": 9.0, "cost": 150.0, "c": Color("ffb057")},
 	{"n": "Arc", "b": 7.0, "cost": 105.0, "c": Color("8ff5ff")},
 	{"n": "Mortar", "b": 13.0, "cost": 125.0, "c": Color("ff7a55")},
 	{"n": "Drones", "b": 13.0, "cost": 85.0, "c": Color("c9f27b")},
@@ -47,7 +47,7 @@ const RAR := [["Common", Color("b9d3c4")], ["Rare", Color("6fc3ff")], ["Epic", C
 
 ## perks: key, name, most copies, rarity
 const DECK := [
-	["twin", "Twin lance", 3, 1], ["deep", "Long tip", 3, 0], ["fork", "Forked arc", 4, 0], ["storm", "Storm tap", 1, 2],
+	["twin", "Twin laser", 3, 1], ["deep", "Long tip", 3, 0], ["fork", "Forked arc", 4, 0], ["storm", "Storm tap", 1, 2],
 	["shell", "Cluster shells", 3, 1], ["big", "Heavy shells", 3, 0], ["drone", "Extra drone", 5, 1], ["vol", "Volatile rock", 3, 2],
 	["gold", "Golden touch", 5, 0], ["grind", "Wide beam", 3, 0], ["over", "Long overdrive", 3, 0],
 ]
@@ -84,7 +84,7 @@ static func fmt(n: float) -> String:
 
 static func perk_text(k: String, l: int, sim) -> String:
 	match k:
-		"twin": return "Beams: %d → %d" % [1 + l + sim.pc(0, 3), 2 + l + sim.pc(0, 3)]
+		"twin": return "Lasers: %d → %d" % [sim.lances(l), sim.lances(l + 1)]
 		"deep": return "Beam reach: +%d → +%d cells" % [l * 5, l * 5 + 5]
 		"fork": return "Lightning branches: %d → %d" % [l + sim.pc(2, 2), l + sim.pc(2, 2) + 1]
 		"storm": return "Lightning on every tap, and it strikes 50% more often"

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.18.0"
-const NEWS := ["Lance is now Laser: thicker beams from the drill bit", "Twin laser gives 2, 4 and 6 beams", "Skill points now need more depth each time"]
+const VER := "0.18.1"
+const NEWS := ["Perk card text no longer gets cut off", "The top buttons are centred"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

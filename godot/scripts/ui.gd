@@ -239,16 +239,16 @@ func _top() -> void:
 	pz_icon = svg('<path d="M8 5v14M16 5v14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>', 24, 24, Vector2(22, 22))
 	pz = button(box(Color("1c1219d0")), func(): m.set_paused(not m.paused))
 	pz.mouse_filter = Control.MOUSE_FILTER_STOP  # or the tap would also fire the drill
-	hud.add_child(at(pz, 118, 13, 36, 44))
+	hud.add_child(at(pz, 124, 13, 36, 44))
 	pz.add_child(at(pz_icon, 7, 11, 22, 22))
 	x2_l = lbl("×1", 15, INK, 600, HORIZONTAL_ALIGNMENT_CENTER)
 	x2 = button(box(Color("1c1219d0")), func(): m.toggle_speed())
 	x2.mouse_filter = Control.MOUSE_FILTER_STOP
-	hud.add_child(at(x2, 156, 13, 36, 44))
+	hud.add_child(at(x2, 162, 13, 36, 44))
 	x2.add_child(at(x2_l, 0, 13, 36, 18))
 	db = button(box(Color("1c1219d0")), func(): m.open_screen(10))
 	db.mouse_filter = Control.MOUSE_FILTER_STOP
-	hud.add_child(at(db, 194, 13, 36, 44))
+	hud.add_child(at(db, 200, 13, 36, 44))
 	db.add_child(at(svg('<path d="M5 20v-7M12 20V4M19 20v-11" fill="none" stroke="#ffd08a" stroke-width="4" stroke-linecap="round"/>', 24, 24, Vector2(22, 22)), 7, 11, 22, 22))
 
 func paint_pause() -> void:
@@ -1169,7 +1169,7 @@ func show_pick(options: Array) -> void:
 		last.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 		add(inner, [center(icon(data.deck[key], col, 52, 3.4)), lbl(d[1], 15, INK, 600, HORIZONTAL_ALIGNMENT_CENTER, true), lbl(Data.perk_text(key, have, sim), 13, Color("e6dad2"), 500, HORIZONTAL_ALIGNMENT_CENTER, true), last])
 		var b := button(box(Color("1c1219").lerp(col, 0.26), 18, col, 3), func(): m.tap_perk(key))
-		b.custom_minimum_size.y = 200
+		b.custom_minimum_size.y = 230  # room for a two-line name over a four-line description
 		if key == sim.fav and sim.gear.pick:
 			pick_fill = panel(box(Color(col, 0.22), 15))
 			b.add_child(at(pick_fill, 3, 3, 0, 0))

@@ -1,0 +1,7 @@
+# private keys and built files never go in
+*.jks
+*.pem
+keystore.properties
+local.properties
+build/
+.gradle/

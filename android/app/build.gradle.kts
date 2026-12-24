@@ -28,8 +28,8 @@ android {
         applicationId = "app.underfall.game"
         minSdk = 29
         targetSdk = 36
-        versionCode = (System.getenv("APP_CODE") ?: "6").toInt()
-        versionName = System.getenv("APP_NAME") ?: "1.5"
+        versionCode = (System.getenv("APP_CODE") ?: "7").toInt()
+        versionName = System.getenv("APP_NAME") ?: "1.6"
         buildConfigField("String", "GAME_VER", "\"$gameVer\"")
         buildConfigField("String", "UPDATE_KEY", "\"$updateKey\"")
     }

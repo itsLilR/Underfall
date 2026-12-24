@@ -6,7 +6,7 @@
 
 ![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)
 ![Built with](https://img.shields.io/badge/built%20with-HTML%20canvas%20%2B%20Java-f0824a)
-![Version](https://img.shields.io/badge/game-0.14.0-blue)
+![Version](https://img.shields.io/badge/game-0.15.0-blue)
 
 </div>
 
@@ -30,7 +30,7 @@ No ads, no accounts, no analytics. The app uses the internet to check GitHub for
 
 ## 📲 Install
 
-1. Download [**underfall-1.5.apk**](../../raw/main/underfall-1.5.apk) on your phone
+1. Download [**underfall-1.6.apk**](../../raw/main/underfall-1.6.apk) on your phone
 2. Open it and allow installs from your browser if Android asks
 3. Later versions are offered inside the app. Don't uninstall, or the save goes with it
 

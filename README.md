@@ -6,7 +6,7 @@
 
 ![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)
 ![Built with](https://img.shields.io/badge/built%20with-HTML%20canvas%20%2B%20Java-f0824a)
-![Version](https://img.shields.io/badge/game-0.15.0-blue)
+![Version](https://img.shields.io/badge/game-0.16.0-blue)
 
 </div>
 

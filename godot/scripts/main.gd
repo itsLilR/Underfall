@@ -203,8 +203,8 @@ func _warp_start() -> void:
 	warp_from = sim.front
 	ui.show_warp()
 
-## digs on behind the warp screen until a window is slower than Sim.FAST. With a last warp to start
-## from, it is over after WARP_S wherever it has got to; the next one carries on from there
+## digs on behind the warp screen until a window is slower than Sim.FAST. It is always over after
+## WARP_S, wherever it has got to; the next warp carries on from there
 func _warp(delta: float) -> void:
 	warp_s += delta
 	var t0 := Time.get_ticks_msec()
@@ -216,7 +216,7 @@ func _warp(delta: float) -> void:
 			warp_from = sim.front
 			warp_done = (pace < Sim.FAST and warp_ticks >= WARP_WINDOW * 2) or warp_ticks >= WARP_MAX
 	var nothing := warp_done and not warp_jumped and sim.front < 100
-	if nothing or (warp_s >= WARP_S and (warp_done or warp_jumped)):
+	if nothing or warp_s >= WARP_S:
 		_warp_end()
 		return
 	ui.warp_frame(warp_s, sim.front)

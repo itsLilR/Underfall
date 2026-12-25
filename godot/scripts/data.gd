@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.19.8"
-const NEWS := ["End dive is recommended at 10 m a minute, averaged over 3 minutes", "A 5 second warp with new effects"]
+const VER := "0.19.9"
+const NEWS := ["The warp now always ends after 5 seconds"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

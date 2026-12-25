@@ -411,27 +411,30 @@ func _process(delta: float) -> void:
 # ---- input: a tap fires at once; dragging past 9 px aims the beam, or steers it with the joystick ----
 var drag_at = null  # where the dragging finger last was
 const H_HALF := 320.0
-var stick = null    # {from, to, aim}: the thumb's start, where it is now, and the crosshair it moves
+var stick = null    # {from, to, angle}: the knob's middle, where it is now, and the beam angle it swings
 var aim_was := Vector2(150, 300)
-const STICK_R := 34.0       # how far the knob travels
-const STICK_SPEED := 220.0  # crosshair pixels a second with the knob hard over
+const STICK_R := 34.0     # how far the knob travels
+const STICK_SPEED := 1.8  # radians a second the beam swings with the knob hard over
+const STICK_MOST := 1.3   # and the furthest it leans from straight down
 
 func _steer_to(p: Vector2) -> void:
 	if stick == null:
-		if press.y < H_HALF or p.distance_to(press) < 9:  # the joystick lives in the lower half
+		if press.y < H_HALF or absf(p.x - press.x) < 9:  # lower half only; up and down do nothing
 			return
 		sim.look = null
-		stick = {"from": press, "to": p, "aim": Vector2(clampf(aim_was.x, 6, 294), clampf(aim_was.y, 140, 520))}
-	stick.to = p
-	stick.from = p - (p - stick.from).limit_length(STICK_R)  # it follows a thumb that goes further
+		var to := Vector2(aim_was.x - sim.ship.x, maxf(1.0, aim_was.y + sim.cam - sim.ship.y))
+		stick = {"from": press, "to": press, "angle": clampf(atan2(to.x, to.y), -STICK_MOST, STICK_MOST)}
+	stick.to = Vector2(p.x, stick.from.y)
+	stick.from.x = p.x - clampf(p.x - stick.from.x, -STICK_R, STICK_R)  # it follows a thumb that goes further
 
 func _steer(seconds: float) -> void:
-	var d: Vector2 = stick.to - stick.from
-	var push := 0.0 if d.length() < 4 else minf(1.0, d.length() / STICK_R)
-	var aim: Vector2 = stick.aim + d.normalized() * push * push * STICK_SPEED * seconds  # gentle near the middle
-	stick.aim = Vector2(clampf(aim.x, 6, 294), clampf(aim.y, 140, 520))
-	sim.held = stick.aim
+	var dx: float = stick.to.x - stick.from.x
+	var push := 0.0 if absf(dx) < 4 else minf(1.0, absf(dx) / STICK_R)
+	stick.angle = clampf(stick.angle + signf(dx) * push * push * STICK_SPEED * seconds, -STICK_MOST, STICK_MOST)  # gentle near the middle
+	var at := sim.swing_point(stick.angle)
+	sim.held = Vector2(at.x, at.y - sim.cam)
 	sim.stick = stick
+
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:

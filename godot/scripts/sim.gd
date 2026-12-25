@@ -65,9 +65,9 @@ const PERCH := [Vector2(-30, -2), Vector2(30, -2), Vector2(-46, -18), Vector2(46
 
 class Row:
 	var t := PackedByteArray()  # 0 air, 1 rock, 2 gold, 3 explosive, 4 energy, 5 crate
-	var h := PackedFloat32Array()
+	var h := PackedFloat64Array()  # deep rock outgrows 32 bits
 	var f := PackedByteArray()  # flash
-	var m := PackedFloat32Array()  # strength when new
+	var m := PackedFloat64Array()  # strength when new
 	var k := PackedByteArray()  # fall countdown
 	func _init() -> void:
 		t.resize(C)
@@ -140,7 +140,7 @@ var glide := Vector2(150, 0)
 var sweep: Array = []
 var stream: Array = []
 var held = null  # Vector2 in screen space while a finger aims
-var stick = null  # the joystick under the thumb: {from, to, aim}, in screen space
+var stick = null  # the joystick under the thumb: {from, to} in screen space, and the beam's angle from straight down
 var pinned := false  # a finger is down: the drill stays where it is
 var look = null  # {x, y, t}
 var fall := {"n": 0, "v": 0.0, "x": 0.0, "y": 0.0, "t": 0}
@@ -623,6 +623,26 @@ func pow_text() -> String:
 			out.append("%s %d s" % [Data.POWERS[e[1]][0], ceili(e[0] / 60.0 / speed)])
 	return "  ·  ".join(out)
 
+# ---- the joystick ----
+## where a beam at this angle ends: on the creature if it crosses it, else the first rock or the shaft wall.
+## Leftover rock in front of the creature does not block it, the same as a dragged aim.
+func swing_point(angle: float) -> Vector2:
+	var dir := Vector2(sin(angle), cos(angle))
+	var p := Vector2(ship.x, ship.y) + dir * 26.0
+	var rock = null
+	for i in 90:
+		if boss_at and boss_touch(p):
+			return p + dir * 3.0  # a little inside, so it stays on as the creature moves
+		var at := cell(p.x, p.y)
+		if rock == null and solid(at.x, at.y):
+			rock = p
+			if boss_at == 0:
+				break
+		if p.x < 4 or p.x > 296:
+			break
+		p += dir * 3.0
+	return p if rock == null else rock
+
 # ---- beams ----
 func ray(x: float, y: float, o := 0.0) -> Dictionary:
 	var dx: float = x - ship.x
@@ -882,6 +902,10 @@ func bore() -> void:
 		var q := ray(look.x, look.y)
 		if not q.has("c") or q.r > front + 18:
 			look = null
+	if stick != null and held != null:  # looked up afresh each tick, as the creature and rock move
+		var p := swing_point(stick.angle)
+		held = Vector2(p.x, p.y - cam)
+		glide = Vector2(p.x, maxf(p.y, ship.y + 24))
 	var at = {"x": held.x, "y": maxf(held.y + cam, ship.y + 24)} if held != null else look
 	if held != null:
 		glide += ((Vector2(at.x, at.y) - glide) * DRAG_EASE).limit_length(DRAG_STEP)
@@ -1644,6 +1668,9 @@ func from_save(q: Dictionary) -> void:
 		var dm: Array = was.get("dmg", [])
 		if dm.size() == 6:
 			tally = PackedFloat64Array(dm)
+			for i in 6:
+				if not is_finite(tally[i]):
+					tally[i] = 0.0  # a dive saved while deep rock was still infinite
 		cut_r = front
 		rows = {}
 		ship.x = float(was.get("x", ship.x))

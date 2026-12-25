@@ -513,8 +513,13 @@ func _top(ci: CanvasItem) -> void:
 	_capsule(ci)
 	if sim.stick != null:  # the joystick under the thumb, and the crosshair it steers
 		var from_: Vector2 = sim.stick.from + Vector2(0, sim.cam)
-		ci.draw_circle(from_, 36.0, Color(0, 0, 0, 0.28))
-		ci.draw_arc(from_, 36.0, 0, TAU, 40, Color(1, 1, 1, 0.45), 1.5, true)
+		# a sideways track: a pill with an arrow at each end
+		for side in [-1.0, 1.0]:
+			ci.draw_circle(from_ + Vector2(36.0 * side, 0), 17.0, Color(0, 0, 0, 0.28))
+		ci.draw_rect(Rect2(from_ - Vector2(36, 17), Vector2(72, 34)), Color(0, 0, 0, 0.28))
+		for side in [-1.0, 1.0]:
+			var tip := from_ + Vector2(47.0 * side, 0)
+			ci.draw_polyline(PackedVector2Array([tip + Vector2(-6 * side, -6), tip, tip + Vector2(-6 * side, 6)]), Color(1, 1, 1, 0.55), 2.0, true)
 		ci.draw_circle(from_ + (sim.stick.to - sim.stick.from), 15.0, Color(1, 0.86, 0.68, 0.8))
 		var aim := sim.glide
 		ci.draw_arc(aim, 9.0, 0, TAU, 24, Color.WHITE, 1.5, true)

@@ -902,6 +902,8 @@ func show_tree() -> void:
 		nx.add_child(lbl("Now " + Meta.value(tv, l), 14))
 		if not maxed:
 			nx.add_child(lbl("Next " + Meta.value(tv, l + 1), 14, GREEN, 600))
+		if tv == "deep":
+			nx.add_child(lbl("x3 speed unlocked" if l >= 5 else ("and x3 speed" if l == 4 else "x3 speed at level 5"), 14, GREEN if l == 4 else GOLD, 600))
 		gd.add_child(nx)
 	v.add_child(gd)
 

@@ -522,21 +522,24 @@ func _top(ci: CanvasItem) -> void:
 		var at := sim.perch(i)
 		ci.draw_texture_rect(drone[((sim.tick >> 2) + i) & 1], Rect2(at.x - 7, at.y - 7, 14, 14), false)
 	_capsule(ci)
-	if sim.stick != null:  # the joystick under the thumb, and the crosshair it steers
-		var from_: Vector2 = sim.stick.from + Vector2(0, sim.cam)
-		# a sideways track: a pill with an arrow at each end
+	if sim.gear.aim == "stick" and not sim.warping:  # the fixed joystick, lit while a thumb is on it
+		var held: bool = sim.stick != null
+		var from_: Vector2 = sim.stick_at + Vector2(0, sim.cam)
+		var back := Color(0, 0, 0, 0.4 if held else 0.3)
 		for side in [-1.0, 1.0]:
-			ci.draw_circle(from_ + Vector2(36.0 * side, 0), 17.0, Color(0, 0, 0, 0.28))
-		ci.draw_rect(Rect2(from_ - Vector2(36, 17), Vector2(72, 34)), Color(0, 0, 0, 0.28))
+			ci.draw_circle(from_ + Vector2(36.0 * side, 0), 17.0, back)
+		ci.draw_rect(Rect2(from_ - Vector2(36, 17), Vector2(72, 34)), back)
 		for side in [-1.0, 1.0]:
 			var tip := from_ + Vector2(47.0 * side, 0)
 			ci.draw_polyline(PackedVector2Array([tip + Vector2(-6 * side, -6), tip, tip + Vector2(-6 * side, 6)]), Color(1, 1, 1, 0.55), 2.0, true)
-		ci.draw_circle(from_ + (sim.stick.to - sim.stick.from), 15.0, Color(1, 0.86, 0.68, 0.8))
-		var aim := sim.glide
-		ci.draw_arc(aim, 9.0, 0, TAU, 24, Color.WHITE, 1.5, true)
-		for k in 4:
-			var d := Vector2.from_angle(k * TAU / 4)
-			ci.draw_line(aim + d * 6.0, aim + d * 14.0, Color.WHITE, 1.5)
+		var knob: Vector2 = from_ + (sim.stick.to - sim.stick.from) if held else from_
+		ci.draw_circle(knob, 15.0, Color(1, 0.86, 0.68, 0.85 if held else 0.55))
+		if held:  # the crosshair it steers
+			var aim := sim.glide
+			ci.draw_arc(aim, 9.0, 0, TAU, 24, Color.WHITE, 1.5, true)
+			for k in 4:
+				var d := Vector2.from_angle(k * TAU / 4)
+				ci.draw_line(aim + d * 6.0, aim + d * 14.0, Color.WHITE, 1.5)
 
 func _floating(ci: CanvasItem) -> void:
 	for t in sim.txt:

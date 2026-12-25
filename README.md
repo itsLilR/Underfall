@@ -16,7 +16,7 @@
 
 | | Feature | What you get |
 |---|---|---|
-| 🪨 | **Endless digging** | The ship digs by itself; tap to fire harder, swing the beam left and right with a joystick (or drag your aim, in Settings) while the drill holds still |
+| 🪨 | **Endless digging** | The ship digs by itself; tap to fire harder, swing the beam left and right with a fixed on-screen joystick (or drag your aim, in Settings) while the drill holds still |
 | ⚡ | **Four weapons** | Laser, arc lightning, mortars and drones |
 | 🎴 | **Perks** | Collect XP and pick one of three, for this dive |
 | 🟣 | **Bosses** | A moving creature every 500 m: crystal crab, ember worm, stone eye. Every weapon attacks it, and your laser stops on it. Keep the laser on any part of it to kill it in about 30 seconds; with no aiming it takes up to 60. Breaking a new one pays skill points and bolts; a repeat pays bolts. Beat your best time (plus 10%) to double the bolts |

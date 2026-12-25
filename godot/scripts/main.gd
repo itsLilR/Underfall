@@ -59,12 +59,14 @@ func _ready() -> void:
 ## A screen longer than the 300 x 640 game would show black bars: use the whole height instead.
 ## The extra goes under the bottom bar and buttons, which move down to the true bottom.
 func _fill_screen() -> void:
+	sim.stick_at = Vector2(150, 475)
 	var s := Vector2(DisplayServer.window_get_size())
 	if s.y * 300.0 <= s.x * 640.0:
 		return
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP_WIDTH
 	ui.HT = 360.0 * s.y / s.x
 	ui.TOP = floorf((ui.HT - 768.0) / 2.0)
+	sim.stick_at.y = ui.HT * 300.0 / 360.0 - 165.0  # just above the level bar on a tall screen
 
 ## returns the hours since the save was written
 func _load() -> float:
@@ -410,22 +412,26 @@ func _process(delta: float) -> void:
 
 # ---- input: a tap fires at once; dragging past 9 px aims the beam, or steers it with the joystick ----
 var drag_at = null  # where the dragging finger last was
-const H_HALF := 320.0
 var stick = null    # {from, to, angle}: the knob's middle, where it is now, and the beam angle it swings
-var aim_was := Vector2(150, 300)
 const STICK_R := 34.0     # how far the knob travels
 const STICK_SPEED := 1.8  # radians a second the beam swings with the knob hard over
 const STICK_MOST := 1.3   # and the furthest it leans from straight down
 
+func _on_stick(p: Vector2) -> bool:
+	return sim.gear.aim == "stick" and absf(p.x - sim.stick_at.x) <= 70.0 and absf(p.y - sim.stick_at.y) <= 34.0
+
+## the beam starts from wherever it is pointing now
+func _grab_stick(p: Vector2) -> void:
+	var to := Vector2(sim.glide.x - sim.ship.x, maxf(1.0, sim.glide.y - sim.ship.y))
+	stick = {"from": sim.stick_at, "to": sim.stick_at, "angle": clampf(atan2(to.x, to.y), -STICK_MOST, STICK_MOST)}
+	sim.look = null
+	_steer_to(p)
+	_steer(0.0)
+
+## only the knob moves, sideways, and stops at each end
 func _steer_to(p: Vector2) -> void:
-	if stick == null:
-		if press.y < H_HALF or absf(p.x - press.x) < 9:  # lower half only; up and down do nothing
-			return
-		sim.look = null
-		var to := Vector2(aim_was.x - sim.ship.x, maxf(1.0, aim_was.y + sim.cam - sim.ship.y))
-		stick = {"from": press, "to": press, "angle": clampf(atan2(to.x, to.y), -STICK_MOST, STICK_MOST)}
-	stick.to = Vector2(p.x, stick.from.y)
-	stick.from.x = p.x - clampf(p.x - stick.from.x, -STICK_R, STICK_R)  # it follows a thumb that goes further
+	if stick != null:
+		stick.to = stick.from + Vector2(clampf(p.x - stick.from.x, -STICK_R, STICK_R), 0)
 
 func _steer(seconds: float) -> void:
 	var dx: float = stick.to.x - stick.from.x
@@ -446,8 +452,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			press = p
 			drag_at = null
 			stick = null
-			aim_was = sim.glide - Vector2(0, sim.cam)  # where the crosshair was before this tap moved it
 			touched = true
+			if _on_stick(p):  # the joystick steers and nothing else: no shot, no jump of the aim
+				_grab_stick(p)
+				return
 			sim.fire(p.x, p.y + sim.cam)
 			buzz(50 if sim.taps % 6 == 0 else 28)
 		else:

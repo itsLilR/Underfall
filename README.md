@@ -50,7 +50,7 @@ No ads, no accounts, no analytics. The app uses the internet to check GitHub for
 | `concept/drill.html` | The whole game, one file |
 | `android/` | The Java app around it |
 | `android/release.mjs` | Signs a release and writes the update files |
-| `godot/` | The game rebuilt in Godot 4.8. Test app "Underfall Godot", installs beside the current app. Built with `node godot/release.mjs . --app` |
+| `godot/` | The game rebuilt in Godot 4.8. App name "Underfall 2", installs beside the older Underfall app. Built with `node godot/release.mjs . --app` |
 | `godot.json`, `godot-*.pck`, `underfall-godot-*.apk` | Signed updates and installer for the Godot test app |
 | `latest.json`, `game-*.html`, `underfall-*.apk` | Update files the app reads. Keep them at the root |
 

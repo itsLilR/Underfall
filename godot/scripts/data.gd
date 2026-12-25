@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.18.5"
-const NEWS := ["Damaged rock turns a lighter shade", "Shorter end dive messages"]
+const VER := "0.19.0"
+const NEWS := ["The game is now called Underfall 2"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

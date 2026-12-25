@@ -705,7 +705,7 @@ func show_settings() -> void:
 	var label := "Check for updates"
 	var act := func(): up.check()
 	if not up.app.is_empty():
-		upd = "Underfall app %s is ready." % up.app.name
+		upd = "Underfall 2 app version %s is ready." % up.app.name
 		label = "Update app"
 		act = func(): m.open_screen(9)
 	elif up.status == "new":
@@ -1133,8 +1133,8 @@ func show_update() -> void:
 	_title(v, "App update available" if is_app else "Update available")
 	var text := "Version %s is ready. Your progress is backed up first." % up.ver
 	if is_app:
-		text = {"new": "Underfall app %s is ready. Android will ask you to confirm. Your save stays." % up.app.name, "down": "Downloading... %d%%" % up.percent,
-			"ask": "Downloaded. Tap Install in Android's box. If it asks, allow Underfall to install apps.", "bad": "The download didn't work. Try again."}[up.app_status]
+		text = {"new": "Underfall 2 app version %s is ready. Android will ask you to confirm. Your save stays." % up.app.name, "down": "Downloading... %d%%" % up.percent,
+			"ask": "Downloaded. Tap Install in Android's box. If it asks, allow Underfall 2 to install apps.", "bad": "The download didn't work. Try again."}[up.app_status]
 	v.add_child(lbl(text, 15, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
 	if not is_app:
 		for line in up.news:

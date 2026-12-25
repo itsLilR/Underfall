@@ -4,7 +4,7 @@ extends Node
 ## Nothing here may mention a game class: they must load after the pack is in.
 
 const SHELL := 1  # raise when an update needs something only a newer APK has
-const APP_CODE := 2  # the same number as version/code in export_presets.cfg
+const APP_CODE := 3  # the same number as version/code in export_presets.cfg
 const DIR := "user://update/"
 
 func _ready() -> void:

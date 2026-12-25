@@ -1121,6 +1121,31 @@ func _warp_draw() -> void:
 	if flash > 0:
 		warp_fx.draw_rect(Rect2(0, 0, WD, HT), Color(1, 0.96, 0.88, flash * 0.75))
 
+## what the dive that just ended came to, next to the one before
+func show_summary(now: Dictionary, was: Dictionary) -> void:
+	var v := _cover(11)
+	_title(v, "Dive done")
+	var card := vbox(8)
+	for e in [["Depth", "depth", "%s m"], ["Rocks broken", "rocks", "%s"], ["Bolts", "bolts", "%s"], ["Boost", "boost", "+%s%%"]]:
+		var a := float(now.get(e[1], -1))
+		if a < 0:
+			continue
+		var text: String = e[2] % (_num(a) if e[1] == "boost" else Data.fmt(a))
+		var line := hbox(8)
+		add(line, [grow(lbl(e[0], 15, SOFT)), lbl(text, 17, GOLD, 600)])
+		var b := float(was.get(e[1], -1))
+		if b >= 0:
+			var d := a - b
+			var t: String = "same" if is_zero_approx(d) else ("+" if d > 0 else "-") + (_num(absf(d)) + "%" if e[1] == "boost" else Data.fmt(absf(d)))
+			var c := lbl(t, 13, GREEN if d > 0 else SOFT, 600, HORIZONTAL_ALIGNMENT_RIGHT)
+			c.custom_minimum_size.x = 62
+			line.add_child(c)
+		card.add_child(line)
+	v.add_child(_card(card))
+	if not was.is_empty():
+		v.add_child(lbl("The small numbers compare with your last dive.", 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	v.add_child(go("Keep digging", "", func(): m.open_screen(0), true, true))
+
 func show_end() -> void:
 	var v := _cover(11)
 	_title(v, "End this dive?")

@@ -10,6 +10,15 @@ const HP := 12.0
 const SHOCK := 1.5
 const DRONE_T := 22
 const AIMED := 1.8
+const BOSS_EVERY := 500  # metres between boss rocks
+const BOSS_ROWS := 6
+const BOSS_C0 := 6       # the columns it covers, wide enough to stop the drill
+const BOSS_C1 := 28
+const BOSS_TOUGH := 1.5  # its health, against the same patch of plain rock
+var boss_done := 0       # no boss rock starts at or above this depth: broken, or warped past
+var boss_at := 0         # the one taking damage, and what it has left
+var boss_hp := 0.0
+var rock0 := 0           # rocks broken before this dive; -1 if the save did not say
 const DRAG_EASE := 0.08  # how much of the way to the finger the aim moves each tick
 const DRAG_STEP := 4.0   # and never more than this far, so a fast swipe is followed, not jumped to
 const TIP := 32.0
@@ -52,7 +61,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "push": 0, "warp": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -254,6 +263,11 @@ func row(r: int) -> Row:
 		var c := 5 + floori(hashf(r, 3, seed_ + 9) * 24)
 		q.t[c] = 5
 		q.h[c] = 16 * tf
+	var r0 := r - posmod(r, BOSS_EVERY)
+	if not warping and r0 >= BOSS_EVERY and r - r0 < BOSS_ROWS and r0 > boss_done:
+		for c in range(BOSS_C0, BOSS_C1):
+			q.t[c] = 6  # boss rock: one shared health, see _boss_hit
+			q.h[c] = 10 * tf
 	q.m = q.h.duplicate()
 	if r < cut_r:
 		q.t.fill(0)
@@ -283,7 +297,7 @@ func pit(i: int) -> float:
 func kill(c: int, r: int, b := 1.0) -> float:
 	var q := row(r)
 	var t: int = q.t[c]
-	if t == 0:
+	if t == 0 or t == 6:
 		return 0.0
 	xc += 1
 	if xc >= 10:
@@ -348,10 +362,53 @@ static func hsl(h: float, s: float, l: float) -> Color:
 		return l - a * maxf(-1.0, minf(k - 3, minf(9 - k, 1.0)))
 	return Color(f.call(0.0), f.call(8.0), f.call(4.0))
 
+func boss_max(r0: int) -> float:
+	return 10 * tough(r0) * (BOSS_C1 - BOSS_C0) * BOSS_ROWS * BOSS_TOUGH
+
+func _boss_hit(c: int, r: int, p: float) -> void:
+	var r0 := r - posmod(r, BOSS_EVERY)
+	if boss_at != r0:
+		boss_at = r0
+		boss_hp = boss_max(r0)
+	p = minf(p, boss_max(r0) * 0.02)  # even a huge hit takes a moment to wear it down
+	tally[by] += minf(p, boss_hp)
+	boss_hp -= p
+	row(r).f[c] = 6
+	if boss_hp <= 0:
+		_boss_break(r0)
+
+func _boss_break(r0: int) -> void:
+	boss_done = r0 + BOSS_ROWS - 1
+	boss_at = 0
+	for y in range(r0, r0 + BOSS_ROWS):
+		var q := row(y)
+		for c in range(BOSS_C0, BOSS_C1):
+			if q.t[c] == 6:
+				q.t[c] = 0
+				q.h[c] = 0
+	var points := 1 + r0 / BOSS_EVERY
+	var parts := r0 / 20
+	gear.sp = int(gear.sp) + points
+	gear.parts += parts
+	banner = 140
+	banner_text = "Boss broken"
+	note = "+%d skill points, +%d bolts" % [points, parts]
+	shake = 14
+	var at := Vector2(150, (r0 + BOSS_ROWS / 2.0) * CS)
+	rings.append({"x": at.x, "y": at.y, "r": 10.0, "m": 160.0, "c": Color8(255, 150, 230), "f": true})
+	for i in 60:
+		var a := r_() * TAU
+		var v := 1.0 + r_() * 3
+		spark.append({"x": at.x + (r_() - 0.5) * 180, "y": at.y + (r_() - 0.5) * 40, "a": cos(a) * v, "b": sin(a) * v, "l": 24 + r_() * 22, "c": Color8(255, 170, 235)})
+	_play(90, 0.6, 0.18, "sine", 40)
+
 func dmg(c: int, r: int, p: float) -> void:
 	if not solid(c, r):
 		return
 	var q := row(r)
+	if q.t[c] == 6:
+		_boss_hit(c, r, p)
+		return
 	tally[by] += maxf(0, minf(p, q.h[c]))
 	q.f[c] = 6
 	q.h[c] -= p
@@ -469,7 +526,7 @@ func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vecto
 					continue
 				var q := row(r + v)
 				var t: int = q.t[c + u]
-				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < [0, 10, 19, 4, 8, 16][t] * tough(r + v) * 0.99 else 0)
+				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < [0, 10, 19, 4, 8, 16, 10][t] * tough(r + v) * 0.99 else 0)
 				if s < bs:
 					bs = s
 					best = Vector2i(c + u, r + v)
@@ -703,6 +760,11 @@ func support() -> void:
 		if rs[num - 1].t[c]:
 			ok[(num - 1) * C + c] = 1
 			st.append((num - 1) * C + c)
+	for y in num - 1:
+		for c in C:
+			if rs[y].t[c] == 6:
+				ok[y * C + c] = 1
+				st.append(y * C + c)
 	while st.size():
 		var i: int = st.pop_back()
 		var c := i % C
@@ -840,6 +902,15 @@ func pace() -> int:
 # ---- time warp: what the last one reached is handed over at once ----
 var warp_add := 0  # metres Warp drive put on top of this warp
 
+## after a warp, bosses count from here; the rock not yet reached is laid again so the next one is whole
+func warp_done_at() -> void:
+	boss_done = front + 8
+	boss_at = 0
+	for r in rows.keys():
+		if r > front + 8:
+			rows.erase(r)
+	rock0 = int(gear.st.rock)
+
 func warp_note() -> void:
 	var reached := front - warp_add
 	warp_add = 0
@@ -883,6 +954,9 @@ func end_dive() -> void:
 	var g := gain()
 	gear.pow = roundf((float(gear.pow) + g) * 10) / 10.0
 	have = {}
+	boss_done = 0
+	boss_at = 0
+	rock0 = int(gear.st.rock)
 	var start: int = Data.HS[sk("h3")]
 	guns = [start, start, start, start]
 	if sk("b4"):
@@ -1249,7 +1323,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock()}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp], "rock0": rock0}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -1280,10 +1354,10 @@ func _unpack_rock(saved: Array) -> void:
 		var q := row(r)
 		for c in C:
 			var t := int(b[c * 2])
-			if t > 5:
+			if t > 6:
 				continue
 			if t and (q.t[c] != t or q.m[c] <= 0):
-				q.m[c] = [0, 10, 19, 4, 8, 16][t] * tough(r)  # rock that fell here
+				q.m[c] = [0, 10, 19, 4, 8, 16, 10][t] * tough(r)  # rock that fell here
 			q.t[c] = t
 			q.h[c] = q.m[c] * b[c * 2 + 1] / 255.0 if t else 0.0
 
@@ -1316,6 +1390,11 @@ func from_save(q: Dictionary) -> void:
 		cut_r = front
 		rows = {}
 		ship.x = float(was.get("x", ship.x))
+		var bs: Array = was.get("boss", [front + 40, 0, 0.0])  # an older save meets its first one a little further on
+		boss_done = int(bs[0])
+		boss_at = int(bs[1])
+		boss_hp = float(bs[2])
+		rock0 = int(was.get("rock0", -1))
 		want = ship.x
 		_unpack_rock(was.get("rock", []))
 		layer = front / Data.LAY

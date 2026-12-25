@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.0.5"
-const NEWS := ["Reopening the game keeps the rock as you left it"]
+const VER := "2.1.0"
+const NEWS := ["A boss rock every 500 m, with skill points and bolts for breaking it", "A summary after each dive, next to your last one"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

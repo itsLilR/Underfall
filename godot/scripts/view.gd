@@ -153,6 +153,9 @@ func _rock() -> void:
 				if q.k[cc]:
 					l += 0.12
 			var col := Sim.hsl(hue[i] + nz * 22 - 11, 0.52, minf(0.93, l))
+			var boss: bool = q != null and q.t[cc] == 6
+			if boss:  # a slow violet glow
+				col = Sim.hsl(305 + nz * 30, 0.62, minf(0.82, l + 0.16 + 0.07 * sin(sim.tick * 0.07 + cc * 0.5)))
 			if q != null and q.t[cc] and q.h[cc] < q.m[cc]:
 				# damaged rock turns a lighter shade of itself, more so the closer it is to breaking
 				var hurt := clampf(1.0 - q.h[cc] / q.m[cc], 0.0, 1.0)
@@ -289,7 +292,7 @@ func _things(ci: CanvasItem) -> void:
 		var q := sim.row(r)
 		for c in C:
 			var t: int = q.t[c]
-			if t < 2:
+			if t < 2 or t == 6:
 				continue
 			var v := Sim.hashf(c, r, 51)
 			var x := Sim.cx(c) + (v - 0.5) * 5
@@ -379,7 +382,25 @@ func _glow(ci: CanvasItem) -> void:
 		col.a = k * 0.6
 		ci.draw_arc(Vector2(r.x, r.y), r.r, 0, TAU, 32, col, 1.8)
 
+## an outline round each boss rock in sight, and what it has left
+func _boss(ci: CanvasItem) -> void:
+	var first := floori(sim.cam / CS / Sim.BOSS_EVERY) * Sim.BOSS_EVERY
+	for r0 in [first, first + Sim.BOSS_EVERY]:
+		if r0 < Sim.BOSS_EVERY or r0 <= sim.boss_done or sim.warping or r0 * CS > sim.cam + H or (r0 + Sim.BOSS_ROWS) * CS < sim.cam:
+			continue
+		var box_ := Rect2(Sim.OX + Sim.BOSS_C0 * CS, r0 * CS, (Sim.BOSS_C1 - Sim.BOSS_C0) * CS, Sim.BOSS_ROWS * CS)
+		var glow_ := 0.55 + 0.35 * sin(sim.tick * 0.1)
+		ci.draw_rect(box_.grow(3), Color(1, 0.62, 0.9, glow_), false, 2.0)
+		var left: float = clampf(sim.boss_hp / sim.boss_max(r0), 0.0, 1.0) if sim.boss_at == r0 else 1.0
+		var bar := Rect2(box_.position.x, box_.position.y - 12, box_.size.x, 7)
+		ci.draw_rect(bar.grow(2), Color(0.08, 0.05, 0.08, 0.85))
+		ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * left, bar.size.y)), Color("ff7ad0"))
+		var at := Vector2(0, box_.position.y - 18)
+		ci.draw_string_outline(font, at, "Boss rock", HORIZONTAL_ALIGNMENT_CENTER, 300, 14, 4, Color(0.08, 0.05, 0.08, 0.85))
+		ci.draw_string(font, at, "Boss rock", HORIZONTAL_ALIGNMENT_CENTER, 300, 14, Color("ffd6f1"))
+
 func _top(ci: CanvasItem) -> void:
+	_boss(ci)
 	for s in sim.shells:
 		ci.draw_circle(Vector2(s.x, s.y), 4.5, Color("ff7a55"))
 		ci.draw_circle(Vector2(s.x, s.y), 2.2, Color("fff1d8"))

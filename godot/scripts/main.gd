@@ -103,7 +103,7 @@ func _notification(what: int) -> void:
 			open_screen(4)
 		elif open == 9:
 			later()
-		elif open == 10 or open in [2, 4, 5, 6]:
+		elif open in [10, 12] or open in [2, 4, 5, 6]:
 			close()
 		elif open == 0 and paused:
 			set_paused(false)
@@ -172,7 +172,10 @@ func collect() -> void:
 	store()
 
 func end_dive() -> void:
+	sum_prev = sim.gear.sum.duplicate()
+	var now := {"depth": sim.front, "rocks": int(sim.gear.st.rock) - sim.rock0 if sim.rock0 >= 0 else -1, "bolts": sim.scrap(), "boost": sim.gain()}
 	sim.end_dive()
+	sim.gear.sum = now
 	set_paused(false)
 	open = 2
 	close()
@@ -180,6 +183,7 @@ func end_dive() -> void:
 	_warp_start()
 
 # ---- time warp: a new dive skips the part where the drill flies down ----
+var sum_prev := {}  # the dive before the one just ended, for the summary
 const WARP_WINDOW := 600  # ticks between speed checks (10 s of digging)
 const WARP_MAX := 36000   # never skip more than 10 minutes of digging
 const WARP_S := 5.0       # how long the warp screen shows
@@ -224,6 +228,7 @@ func _warp(delta: float) -> void:
 func _warp_end() -> void:
 	sim.quiet = false
 	sim.warping = false
+	sim.warp_done_at()
 	sim.warp_note()
 	chord(4, 0.06)
 	buzz(60)
@@ -231,8 +236,8 @@ func _warp_end() -> void:
 	sim.banner_text = "%d m" % sim.front
 	sim.note = "Warped ahead"
 	sim.banner = 110
-	open = 0
-	ui.close_screen()
+	open = 12
+	ui.show_summary(sim.gear.sum, sum_prev)
 	ui.paint_nav()
 	store()
 

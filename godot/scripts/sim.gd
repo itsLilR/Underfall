@@ -1680,7 +1680,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap], "rock0": rock0, "skip": [start_boss, skip_m]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap], "rock0": rock0, "skip": [start_boss, skip_m]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -1739,6 +1739,7 @@ func from_save(q: Dictionary) -> void:
 		charge = int(was.charge)
 		cr = int(was.get("cr", 0))
 		fast = int(was.get("fast", 0))
+		marks.assign(was.get("marks", []).map(func(v): return int(v)))  # or the boost stalls for 3 minutes after reopening
 		# a dive saved before 0.19.2 keeps the boost its depth had earned
 		earned = float(was.get("boost", 0.0 if front < 100 else minf(BOOST, floorf(1.5 * pow(front / 100.0, 1.8)) / 10.0)))
 		guns = was.g.map(func(v): return int(v))

@@ -19,12 +19,12 @@
 | 🪨 | **Endless digging** | The ship digs by itself; tap to fire harder, drag to aim |
 | ⚡ | **Four weapons** | Laser, arc lightning, mortars and drones |
 | 🎴 | **Perks** | Collect XP and pick one of three, for this dive |
-| 🌳 | **Skill tree** | Points from depth, kept for good. A skill opens once everything linked above it is learned |
+| 🌳 | **Skill tree** | Points from depth, kept for good. A skill opens once everything linked above it is learned. The tree scrolls |
 | 🛡️ | **Gear** | Drill, hull, core and engine pieces, five of each to find, levelled with bolts |
 | 🔁 | **Dives** | End one for bolts and a permanent boost, which is largest once digging slows to 10 m a minute, averaged over 3 minutes. Reaching that also moves the hard rock 150 m deeper |
 | ⏩ | **Warp** | A new dive skips the very fast start behind a 5 second warp |
 | ⏯️ | **Pause and speed** | Pause screen, ×2 speed, and ×3 once Deep core is level 5 |
-| 🏆 | **Achievements** | Endless tiers that pay bolts or skill points |
+| 🏆 | **Achievements** | Endless tiers that pay bolts or skill points, including full-boost dives, Deep core and gear levels |
 | 🌙 | **Away rewards** | Gold, bolts and XP while the game is closed |
 | 🔄 | **Updates itself** | New versions arrive inside the app, signature checked |
 | 💾 | **Saves** | On the phone, backed up before each update |

@@ -771,6 +771,9 @@ class Web:
 			draw_polyline(pts, l[2], l[3], true)
 
 func show_tree() -> void:
+	var scrolled := 0
+	if screen and screen.has_meta("tree"):
+		scrolled = screen.get_meta("tree").scroll_vertical
 	var v := _sheet(9)
 	var sp := int(sim.gear.sp)
 	v.add_child(_header("Skills", lbl("%d point%s" % [sp, "" if sp == 1 else "s"], 15, Color("d9b8ff"), 600)))
@@ -780,10 +783,17 @@ func show_tree() -> void:
 	add(intro, [grow(lbl("First point at 50 m, each next one 10 m further on. Skills last for good.", 13, SOFT, 400, 0, true)), reset])
 	v.add_child(intro)
 
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.scroll_deadzone = 12
+	v.add_child(sc)
 	var web := Web.new()
-	web.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	web.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	web.mouse_filter = Control.MOUSE_FILTER_PASS
-	v.add_child(web)
+	sc.add_child(web)
+	sc.resized.connect(func(): web.custom_minimum_size.y = maxf(500, sc.size.y * 1.2))
+	screen.set_meta("tree", sc)
 	var tree: Dictionary = data.tree
 	var place := func():
 		for c in web.get_children():
@@ -791,7 +801,7 @@ func show_tree() -> void:
 			c.queue_free()
 		web.lines.clear()
 		var sz := web.size
-		var pos := func(k: String) -> Vector2: return Vector2(tree[k].x / 100.0 * sz.x, tree[k].y / 100.0 * sz.y)
+		var pos := func(k: String) -> Vector2: return Vector2(tree[k].x / 100.0 * sz.x, tree[k].y / 121.0 * sz.y)
 		for k in Data.TREE:
 			for u in Data.TREE[k].up:
 				var on := sim.sk(u) > 0
@@ -829,6 +839,9 @@ func show_tree() -> void:
 				b.add_child(badge)
 				badge.position = Vector2(23 - badge.get_combined_minimum_size().x / 2, 39)
 		web.queue_redraw()
+		# stay where the finger left it, but never with the picked skill out of sight
+		var y: float = pos.call(tv).y
+		sc.set_deferred("scroll_vertical", int(clampf(scrolled, y + 36 - sc.size.y, maxf(0, y - 30))))
 	web.resized.connect(place)
 
 	var t: Dictionary = tree[tv]

@@ -2,7 +2,7 @@ class_name Meta
 ## Rules behind the menus: skills, gear upgrades, awards and away rewards. Same numbers as the HTML version.
 
 const CAP := 10
-const LIKES := {"beams": ["b1", "b2", "b3"], "arcs": ["s1"], "blasts": ["s2"], "ore": ["h1", "h2"]}
+const LIKES := {"beams": ["b1", "b2", "b3", "b5"], "arcs": ["s1"], "blasts": ["s2"], "ore": ["h1", "h2", "h5"]}
 
 # ---- skills ----
 static func cost(k: String, l: int) -> int:
@@ -24,6 +24,10 @@ static func can_learn(s: Sim, k: String) -> bool:
 static func value(k: String, l: int) -> String:
 	match k:
 		"b1", "s1", "h1", "b2": return "+%d%%" % (l * 10)
+		"b5": return "+%d%% wider" % (l * 10)
+		"s5": return "+%d s" % l
+		"h5": return "+%d%%" % (l * 10)
+		"a5": return "+%d m" % (l * 20)
 		"a1", "a3": return "+%d%%" % (l * 15)
 		"h2": return "+%d%%" % (l * 8)
 		"s2": return "+%d%% damage, +%d%% wider" % [l * 10, l * 4]
@@ -120,7 +124,7 @@ static func trim(v: float) -> String:
 	return re.sub(t, "$1")
 
 static func feat_keys() -> Array:
-	return ["best", "m", "rock", "gold", "ore", "fall", "over", "slam", "crate", "card", "lvl", "days", "hours", "dives", "set", "big", "gun", "hand", "spec"]
+	return ["best", "m", "rock", "gold", "ore", "fall", "over", "slam", "crate", "card", "lvl", "days", "hours", "dives", "set", "big", "gun", "hand", "spec", "full", "core", "work"]
 
 static func once(k: String) -> bool:
 	return k in ["set", "big", "gun", "hand", "spec"]
@@ -146,6 +150,9 @@ static func goal(k: String, t: int) -> float:
 		"gun": return 60
 		"hand": return 25
 		"spec": return 10
+		"full": return [1, 3, 5][t] if t < 3 else nice(10, t - 3)
+		"core": return 5.0 * (t + 1)
+		"work": return 20.0 * (t + 1)
 	return 0
 
 static func desc(k: String, g: float) -> String:
@@ -170,6 +177,9 @@ static func desc(k: String, g: float) -> String:
 		"gun": return "Get a weapon to level %s in one dive" % v
 		"hand": return "Hold %s perks in one dive" % v
 		"spec": return "Get one skill to level %s" % v
+		"full": return "End %s dive%s at full boost" % [v, "" if g == 1 else "s"]
+		"core": return "Get Deep core to level %s" % v
+		"work": return "Reach %s gear levels in total" % v
 	return ""
 
 static func progress(s: Sim, k: String) -> float:
@@ -193,6 +203,13 @@ static func progress(s: Sim, k: String) -> float:
 		"spec":
 			for v in s.gear.tree.values():
 				st.spec = maxf(float(st.get("spec", 0)), float(v))
+		"core":
+			st.core = maxf(float(st.get("core", 0)), s.sk("deep"))
+		"work":
+			var total := 0
+			for v in s.gear.lv:
+				total += int(v)
+			st.work = maxf(float(st.get("work", 0)), total)
 	return float(st.get(k, 0))
 
 static func got(s: Sim, k: String) -> int:

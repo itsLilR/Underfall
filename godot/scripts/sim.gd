@@ -10,6 +10,8 @@ const HP := 12.0
 const SHOCK := 1.5
 const DRONE_T := 22
 const AIMED := 1.8
+const DRAG_EASE := 0.08  # how much of the way to the finger the aim moves each tick
+const DRAG_STEP := 4.0   # and never more than this far, so a fast swipe is followed, not jumped to
 const TIP := 32.0
 const HOLD := 7
 const HULL := 12.0
@@ -42,7 +44,7 @@ signal bought(i: int)
 signal dealt(options: Array)
 signal piece_found(slot: int, k: int)
 
-const STATS := ["m", "rock", "gold", "ore", "fall", "big", "over", "slam", "crate", "card", "lvl", "days", "hours", "dives", "gun", "hand", "spec"]
+const STATS := ["m", "rock", "gold", "ore", "fall", "big", "over", "slam", "crate", "card", "lvl", "days", "hours", "dives", "gun", "hand", "spec", "full", "core", "work"]
 var quiet := false  # a menu is open: perks are taken at once and nothing sounds
 var fresh := {}  # gear pieces found and not looked at yet
 var stars := 0
@@ -318,14 +320,14 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	if t == 1 and n("vol") and booms.size() < 8 and r_() < 0.012 * n("vol"):
 		booms.append({"c": c, "r": r, "d": 2.8, "p": tough(r) * 0.6, "w": 5, "s": 4})
 	if t == 3:
-		booms.append({"c": c, "r": r, "d": 6.0, "p": tough(r), "w": 12, "s": 4})
+		booms.append({"c": c, "r": r, "d": 6.0 * (1 + 0.1 * sk("b5")), "p": tough(r), "w": 12, "s": 4})
 	if t == 5:
 		cr = maxi(cr, r)
 		gifts.append({"x": x, "y": y, "l": 0})
 	if t == 4 and not over:
 		charge += 1
 		if charge >= cells_needed():
-			over = 420 + (n("over") + pc(2, 3)) * 180
+			over = 420 + (n("over") + pc(2, 3)) * 180 + sk("s5") * 60
 			charge = 0
 			banner = 90
 			banner_text = "Overdrive"
@@ -373,7 +375,7 @@ func turn(x: float, y: float, k: float, most: float) -> void:
 
 func release() -> void:
 	if held != null:
-		look = {"x": held.x, "y": held.y + cam, "t": 40}
+		look = {"x": glide.x, "y": glide.y, "t": 40}  # stays where the aim got to
 		held = null
 
 # ---- beams ----
@@ -635,7 +637,10 @@ func bore() -> void:
 		if not q.has("c") or q.r > front + 18:
 			look = null
 	var at = {"x": held.x, "y": maxf(held.y + cam, ship.y + 24)} if held != null else look
-	if at != null:
+	if held != null:
+		glide += ((Vector2(at.x, at.y) - glide) * DRAG_EASE).limit_length(DRAG_STEP)
+		glide.y = maxf(glide.y, ship.y + 24)
+	elif at != null:
 		glide = Vector2(at.x, at.y)
 	else:
 		var h := top_at(glide.x)
@@ -834,14 +839,19 @@ func pace() -> int:
 	return (marks[-1] - marks[0]) / 3 if marks.size() == MARKS else -1
 
 # ---- time warp: what the last one reached is handed over at once ----
+var warp_add := 0  # metres Warp drive put on top of this warp
+
 func warp_note() -> void:
-	gear.warp = {"front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
+	var reached := front - warp_add
+	warp_add = 0
+	gear.warp = {"front": reached, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 
 func warp_jump() -> bool:
 	var w: Dictionary = gear.warp
 	if int(w.get("front", 0)) <= 0:
 		return false
-	front = int(w.front)
+	warp_add = sk("a5") * 20
+	front = int(w.front) + warp_add
 	ore = float(w.ore)
 	xp = float(w.xp)
 	lvl = int(w.lvl)
@@ -861,13 +871,14 @@ func warp_jump() -> bool:
 	return true
 
 func scrap() -> int:
-	return int(front / 2 * (1.0 + 0.25 * pc(3, 4)))
+	return int(front / 2 * (1.0 + 0.25 * pc(3, 4)) * (1.0 + 0.1 * sk("h5")))
 
 func end_dive() -> void:
 	if front >= 50:
 		stat("dives")
 		gear.last = front
 	if gain() >= BOOST:
+		stat("full")
 		gear.push = int(gear.push) + PUSH
 	gear.parts += scrap()
 	var g := gain()

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.19.9"
-const NEWS := ["The warp now always ends after 5 seconds"]
+const VER := "0.20.0"
+const NEWS := ["4 new skills below the tree, which now scrolls", "3 new achievements", "The laser follows your drag more slowly"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -33,6 +33,8 @@ const TREE := {
 	"h3": {"m": 5, "up": ["h2"], "c": "T3"}, "a3": {"m": 5, "up": ["a2", "h2"], "c": "T3"},
 	"b4": {"m": 1, "up": ["b3"], "c": "8"}, "s4": {"m": 1, "up": ["s3"], "c": "8"},
 	"h4": {"m": 1, "up": ["h3"], "c": "8"}, "a4": {"m": 1, "up": ["a3"], "c": "8"},
+	"b5": {"m": 5, "up": ["b4"], "c": "T3"}, "s5": {"m": 5, "up": ["s4"], "c": "T3"},
+	"h5": {"m": 5, "up": ["h4"], "c": "T3"}, "a5": {"m": 5, "up": ["a4"], "c": "T3"},
 	"deep": {"m": 999999, "up": ["b4", "s4", "h4", "a4"], "c": "deep"},
 }
 

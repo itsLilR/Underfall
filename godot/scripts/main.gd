@@ -357,6 +357,12 @@ func _process(delta: float) -> void:
 		_warp(delta)
 		return
 	var ms := delta * 1000.0
+	# a perk card drops the drag: pick it up again if the finger is still down
+	if drag_at != null:
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			drag_at = null
+		elif sim.held == null and not sim.picking and open == 0 and not paused:
+			sim.held = drag_at
 	var running := not paused and open in [0, 2, 4, 5, 6]
 	acc = minf(50 * sim.speed, acc + ms * sim.speed) if running else 0.0
 	while acc >= 16.6:
@@ -387,6 +393,7 @@ func _process(delta: float) -> void:
 		store()
 
 # ---- input: a tap fires at once; dragging past 9 px aims the beam ----
+var drag_at = null  # where the dragging finger last was
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
@@ -394,11 +401,13 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 			var p: Vector2 = view.to_local(e.position)
 			press = p
+			drag_at = null
 			touched = true
 			sim.fire(p.x, p.y + sim.cam)
 			buzz(50 if sim.taps % 6 == 0 else 28)
 		else:
 			press = null
+			drag_at = null
 			sim.release()
 	elif e is InputEventMouseMotion and press != null and not sim.picking:
 		var p: Vector2 = view.to_local(e.position)
@@ -407,6 +416,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 			sim.look = null
 		sim.held = p
+		drag_at = p
 
 # ---- moving a save: the same base64 text as the HTML version ----
 func save_code() -> String:

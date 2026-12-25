@@ -54,6 +54,8 @@ var toast_do: Callable
 var sel := 0
 var view_k := 0
 var tv := "b1"
+var show_picked := false  # the next tree page scrolls to the picked skill
+var scroll_was := 0
 var sure := false
 var refresh_screen: Callable
 var live_key := ""
@@ -419,6 +421,11 @@ func restyle_panel(p: Panel, col: Color) -> void:
 ## the open menu follows what the dig brings in, at most twice a second and never under a finger
 func _live(delta: float) -> void:
 	live_t += delta
+	if screen and screen.has_meta("tree"):
+		var y: int = screen.get_meta("tree").scroll_vertical
+		if y != scroll_was:
+			scroll_was = y
+			live_t = 0
 	if live_t < 0.5 or not refresh_screen.is_valid() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return
 	live_t = 0
@@ -787,6 +794,7 @@ func show_tree() -> void:
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.scroll_deadzone = 12
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	v.add_child(sc)
 	var web := Web.new()
 	web.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -839,9 +847,13 @@ func show_tree() -> void:
 				b.add_child(badge)
 				badge.position = Vector2(23 - badge.get_combined_minimum_size().x / 2, 39)
 		web.queue_redraw()
-		# stay where the finger left it, but never with the picked skill out of sight
-		var y: float = pos.call(tv).y
-		sc.set_deferred("scroll_vertical", int(clampf(scrolled, y + 36 - sc.size.y, maxf(0, y - 30))))
+		var to := float(scrolled)
+		if show_picked:
+			var y: float = pos.call(tv).y
+			to = clampf(to, y + 36 - sc.size.y, maxf(0, y - 30))
+			show_picked = false
+		scroll_was = int(to)
+		sc.set_deferred("scroll_vertical", int(to))
 	web.resized.connect(place)
 
 	var t: Dictionary = tree[tv]
@@ -884,6 +896,7 @@ func show_tree() -> void:
 
 func open_tree() -> void:
 	sure = false
+	show_picked = true
 	if not Meta.can_learn(sim, tv):
 		for k in Data.TREE:
 			if Meta.can_learn(sim, k):
@@ -908,6 +921,7 @@ func _learn_all() -> void:
 	sure = false
 	if not o.n:
 		tv = o.next
+		show_picked = true
 		show_tree()
 		return
 	sim.gear.sp = int(sim.gear.sp) - o.sum

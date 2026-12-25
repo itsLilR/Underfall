@@ -248,7 +248,7 @@ func row(r: int) -> Row:
 			else:
 				t = 2 if noise(c * 0.15 + r * 0.12 + 30, r * 0.16 - c * 0.11, seed_ + 7) * 0.8 + noise(c * 0.4, r * 0.4, seed_ + 8) * 0.2 > 0.7 else 1
 		q.t[c] = t
-		q.h[c] = [0, 10, 19, 8, 8][t] * tf
+		q.h[c] = [0, 10, 19, 4, 8][t] * tf  # red gems (3) are soft, to burst ahead of the drill
 	if posmod(r, 60) == 35 and r > cr:
 		var c := 5 + floori(hashf(r, 3, seed_ + 9) * 24)
 		q.t[c] = 5
@@ -468,7 +468,7 @@ func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vecto
 					continue
 				var q := row(r + v)
 				var t: int = q.t[c + u]
-				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < [0, 10, 19, 8, 8, 16][t] * tough(r + v) * 0.99 else 0)
+				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < [0, 10, 19, 4, 8, 16][t] * tough(r + v) * 0.99 else 0)
 				if s < bs:
 					bs = s
 					best = Vector2i(c + u, r + v)
@@ -653,7 +653,7 @@ func bore() -> void:
 	var tx := glide.x
 	var ty := glide.y
 	if held != null:
-		want = 150 + (tx - 150) * 0.35
+		want = ship.x  # the drill holds still while you aim
 	elif at == null:
 		want = 150 + (tx - 150) * 0.7
 	var k := lances()

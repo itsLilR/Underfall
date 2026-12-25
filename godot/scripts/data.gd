@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.0.0"
-const NEWS := ["4 new skills below the tree, which now scrolls", "3 new achievements", "The laser follows your drag more slowly"]
+const VER := "2.0.1"
+const NEWS := ["The drill holds still while you drag to aim, even after a perk card", "Red gems have half the health, so they burst sooner", "The skill tree scrolls smoothly and sits in the middle"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

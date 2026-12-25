@@ -16,7 +16,7 @@
 
 | | Feature | What you get |
 |---|---|---|
-| 🪨 | **Endless digging** | The ship digs by itself; tap to fire harder, drag to aim |
+| 🪨 | **Endless digging** | The ship digs by itself; tap to fire harder, drag to aim while the drill holds still |
 | ⚡ | **Four weapons** | Laser, arc lightning, mortars and drones |
 | 🎴 | **Perks** | Collect XP and pick one of three, for this dive |
 | 🌳 | **Skill tree** | Points from depth, kept for good. A skill opens once everything linked above it is learned. The tree scrolls |

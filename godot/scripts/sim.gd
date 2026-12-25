@@ -13,7 +13,7 @@ const AIMED := 1.8
 const BOSS_EVERY := 500  # metres between boss rocks
 const BOSS_QUICK := 30.0  # seconds a fight takes with the aim on its weak spot throughout,
 const BOSS_LONG := 60.0   # and with no aim on it at all
-const BOSS_SPOT := 30.0   # how near the aim has to be
+const BOSS_OPEN := 9      # rows of rock cleared for the creature to move in
 const BOSS_GRACE := 1.1   # the clock to beat is the best time for that boss, and this much over
 const BOSS_PAST := 250  # metres past a warped-to boss before the skipped depth pays out
 const BOSS_ROWS := 6
@@ -24,8 +24,7 @@ var boss_done := 0       # no boss rock starts at or above this depth: broken, o
 var boss_at := 0         # the one taking damage, and what it has left
 var boss_hp := 0.0
 var boss_t := 0          # ticks this fight has run; -1 if it began before fights were timed
-var boss_hot := false     # the aim is on its weak spot
-var boss_by := PackedFloat64Array([0, 0, 0, 0, 0, 0])  # recent hits on it, by weapon
+var boss_hot := false     # the aim is on the creature
 var start_boss := 0      # the boss this dive warped to, 0 after an ordinary warp
 var skip_m := 0          # metres that warp gave away, paying nothing until BOSS_PAST beyond the boss
 var rock0 := 0           # rocks broken before this dive; -1 if the save did not say
@@ -274,10 +273,10 @@ func row(r: int) -> Row:
 		q.t[c] = 5
 		q.h[c] = 16 * tf
 	var r0 := r - posmod(r, BOSS_EVERY)
-	if not warping and r0 >= BOSS_EVERY and r - r0 < BOSS_ROWS and r0 > boss_done:
-		for c in range(BOSS_C0, BOSS_C1):
-			q.t[c] = 6  # boss rock: one shared health, see _boss_hit
-			q.h[c] = 10 * tf
+	if not warping and r0 >= BOSS_EVERY and r - r0 < BOSS_OPEN and r0 > boss_done:
+		for c in range(2, C - 2):  # an open pocket for the creature
+			q.t[c] = 0
+			q.h[c] = 0
 	q.m = q.h.duplicate()
 	if r < cut_r:
 		q.t.fill(0)
@@ -383,12 +382,23 @@ func boss_spot(back := 0) -> Vector2:
 	var r0 := boss_at if boss_at else (front + 2) / BOSS_EVERY * BOSS_EVERY
 	return Vector2(150.0 + 72.0 * sin(t * 0.018) + 16.0 * sin(t * 0.047), r0 * CS + BOSS_ROWS * CS * 0.45 + dip + 5.0 * sin(t * 0.07))
 
-## hits only show which weapons were busy: the fight itself is paced in _boss_tick
-func _boss_hit(c: int, r: int, p: float) -> void:
-	row(r).f[c] = 6
-	if boss_at != r - posmod(r, BOSS_EVERY):
-		return  # nothing wears it down until the drill gets there
-	boss_by[by] += p
+## whether a point is on the creature's body
+func boss_touch(p: Vector2) -> bool:
+	var mid := boss_spot()
+	if p.distance_to(mid) <= 12.0:
+		return true
+	var kind := posmod(boss_at / BOSS_EVERY - 1, 3)
+	var art: Array = Data.BOSS_ART[kind]
+	var cell_ := ((p - mid) / Data.BOSS_PIX + Vector2(art[0].length(), art.size()) / 2.0).floor()
+	for y in range(int(cell_.y) - 1, int(cell_.y) + 2):
+		for x in range(int(cell_.x) - 1, int(cell_.x) + 2):
+			if y >= 0 and y < art.size() and x >= 0 and x < art[0].length() and art[y][x] != ".":
+				return true
+	if kind == 1:  # the worm's body counts too
+		for i in range(1, 6):
+			if p.distance_to(boss_spot(i * 22)) <= 22.0 - i * 2.4:
+				return true
+	return false
 
 func _boss_tick() -> void:
 	if warping:
@@ -400,24 +410,18 @@ func _boss_tick() -> void:
 		boss_at = r0
 		boss_hp = boss_max(r0)
 		boss_t = 0
-		boss_by.fill(0)
 		# what the next warp hands back if this is the deepest boss the dive meets
 		if r0 > int(gear.boss.get("r0", 0)):
 			gear.boss = {"r0": r0, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 	if boss_t >= 0:
 		boss_t += 1
 	# only a dragged aim counts, so it takes a finger on the creature to be quick
-	boss_hot = held != null and glide.distance_to(boss_spot()) < BOSS_SPOT
+	boss_hot = held != null and boss_touch(glide)
 	var full := boss_max(boss_at)
 	var per_s := full / (BOSS_QUICK if boss_hot else BOSS_LONG)
 	boss_hp -= per_s / 60.0
-	var rate := 0.0  # recent hits, to share the damage between weapons
-	for i in 6:
-		rate += boss_by[i]
-	if rate > 0.0:
-		for i in 6:
-			tally[i] += per_s / 60.0 * boss_by[i] / rate
-			boss_by[i] *= 59.0 / 60.0
+	if boss_hot:
+		tally[0] += per_s / 60.0
 	if boss_hp <= 0:
 		_boss_break(boss_at)
 
@@ -430,18 +434,13 @@ func boss_limit() -> int:
 
 func _boss_break(r0: int) -> void:
 	boss_hot = false
+	var at := boss_spot()  # read before the fight is put away
 	var won := boss_limit() > 0
 	if boss_t >= 0:
 		var best := int(gear.boss_clock.get(str(r0), 0))
 		gear.boss_clock[str(r0)] = mini(best, boss_t) if best else boss_t
 	boss_done = r0 + BOSS_ROWS - 1
 	boss_at = 0
-	for y in range(r0, r0 + BOSS_ROWS):
-		var q := row(y)
-		for c in range(BOSS_C0, BOSS_C1):
-			if q.t[c] == 6:
-				q.t[c] = 0
-				q.h[c] = 0
 	# a boss broken before pays bolts only
 	var points := 1 + r0 / BOSS_EVERY if r0 > int(gear.boss_best) else 0
 	gear.boss_best = maxi(int(gear.boss_best), r0)
@@ -452,7 +451,6 @@ func _boss_break(r0: int) -> void:
 	banner_text = "Beat the clock" if won else "Boss broken"
 	note = "+%d skill points, +%d bolts" % [points, parts] if points else "+%d bolts" % parts
 	shake = 14
-	var at := Vector2(150, (r0 + BOSS_ROWS / 2.0) * CS)
 	rings.append({"x": at.x, "y": at.y, "r": 10.0, "m": 160.0, "c": Color8(255, 150, 230), "f": true})
 	for i in 60:
 		var a := r_() * TAU
@@ -464,9 +462,6 @@ func dmg(c: int, r: int, p: float) -> void:
 	if not solid(c, r):
 		return
 	var q := row(r)
-	if q.t[c] == 6:
-		_boss_hit(c, r, p)
-		return
 	tally[by] += maxf(0, minf(p, q.h[c]))
 	q.f[c] = 6
 	q.h[c] -= p
@@ -773,6 +768,9 @@ func bore() -> void:
 	var k := lances()
 	var ends := fan(k) if k > 1 and at == null else []
 	var h: Dictionary = ends[floori(tick / 45.0) % k] if ends.size() else aim_rock(ray(tx, ty))
+	if boss_hot and not ends.size():
+		var to := (Vector2(tx, ty) - Vector2(ship.x, ship.y)).normalized()
+		h = {"x": tx, "y": ty, "ux": to.x, "uy": to.y}
 	if ends.size() and not pinned:
 		want = 150
 	if at != null and not h.has("c"):
@@ -1204,6 +1202,9 @@ func _advance() -> void:
 	var f := front
 	var top := ledge(floori(cam / CS) + 4, front + 30)
 	var lim := top.y + HOLD if top.x >= 0 else front + 30
+	var next_boss := maxi(BOSS_EVERY, (boss_done / BOSS_EVERY + 1) * BOSS_EVERY)
+	if not warping and f <= next_boss:
+		lim = mini(lim, next_boss)
 	for i in 30:
 		if f >= lim:
 			break
@@ -1449,6 +1450,8 @@ func _unpack_rock(saved: Array) -> void:
 			var t := int(b[c * 2])
 			if t > 6:
 				continue
+			if t == 6:
+				t = 0  # the slab a boss had before 2.4.1
 			if t and (q.t[c] != t or q.m[c] <= 0):
 				q.m[c] = [0, 10, 19, 4, 8, 16, 10][t] * tough(r)  # rock that fell here
 			q.t[c] = t

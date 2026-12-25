@@ -384,59 +384,16 @@ func _glow(ci: CanvasItem) -> void:
 
 # ---- the creatures on the boss rocks: one letter a pixel, "." is clear ----
 const BOSS_NAMES := ["Crystal crab", "Ember worm", "Stone eye"]
-const BOSS_PIX := 4.0
-const CRAB := [
-	"..cc...........cc..",
-	".cwcc.........ccwc.",
-	".cc.c...ccc...c.cc.",
-	"..cc...cwwwc...cc..",
-	"...dd.ddddddd.dd...",
-	"....ddppppppppdd...",
-	"...dpppp...ppppd...",
-	"..dpppp.....ppppd..",
-	"..dppppp...pppppd..",
-	"...ddpppppppppdd...",
-	"..dd.ddddddddd.dd..",
-	".dd..d.......d..dd.",
-]
-const WORM := [
-	".....ddddddd.....",
-	"...ddoooooooodd..",
-	"..dooyooooooyood.",
-	".dooywoooooooyood",
-	".doooo.....ooooOd",
-	".dooo.......oooOd",
-	".dooo.......oooOd",
-	".doooo.....ooooOd",
-	".dOooooooooooooOd",
-	"..dOOoooooooOOOd.",
-	"...ddOOOOOOOOdd..",
-	".....dttdttdd....",
-]
-const EYE := [
-	".....ggggggg.....",
-	"...ggssssssssgg..",
-	"..gssswwwwwsssg..",
-	".gsswwwwwwwwwssg.",
-	"gsswwwiiiiiwwwssg",
-	"gswwwii...iiwwwsg",
-	"gswwwii...iiwwwsg",
-	"gsswwwiiiiiwwwssg",
-	".gsswwwwwwwwwssg.",
-	"..gssswwwwwsssg..",
-	"...ggssssssssgg..",
-	".....ggggggg.....",
-]
 const BOSS_INK := {"c": Color("7ff3ff"), "w": Color("ffffff"), "d": Color("3a1650"), "p": Color("b45cf0"), "o": Color("ff8a3d"), "O": Color("c94d1e"), "y": Color("ffd166"), "t": Color("fff1d8"), "g": Color("3c3a4c"), "s": Color("8b87a3"), "i": Color("2fd3a5")}
 
-func _sprite(ci: CanvasItem, art: Array, mid: Vector2) -> void:
-	var from_ := mid - Vector2(art[0].length(), art.size()) * BOSS_PIX / 2.0
+func _sprite(ci: CanvasItem, art: Array, mid: Vector2, flat = null) -> void:
+	var from_ := mid - Vector2(art[0].length(), art.size()) * Data.BOSS_PIX / 2.0
 	for y in art.size():
 		var line: String = art[y]
 		for x in line.length():
 			var ink = BOSS_INK.get(line[x])
 			if ink != null:
-				ci.draw_rect(Rect2(from_ + Vector2(x, y) * BOSS_PIX, Vector2(BOSS_PIX, BOSS_PIX)), ink)
+				ci.draw_rect(Rect2(from_ + Vector2(x, y) * Data.BOSS_PIX, Vector2.ONE * Data.BOSS_PIX), ink if flat == null else flat)
 
 func _creature(ci: CanvasItem, kind: int, at: Vector2) -> void:
 	if kind == 1:  # the worm trails its body behind it
@@ -445,9 +402,12 @@ func _creature(ci: CanvasItem, kind: int, at: Vector2) -> void:
 			var rad := 20.0 - i * 2.4
 			ci.draw_circle(seg, rad + 2.0, BOSS_INK.d)
 			ci.draw_circle(seg, rad, BOSS_INK.O if i % 2 else BOSS_INK.o)
-	_sprite(ci, [CRAB, WORM, EYE][kind], at)
-	# the weak spot: a core to keep the aim on
-	var hot := sim.boss_hot
+	var hot: bool = sim.boss_hot
+	if hot:  # a white rim round the body while the aim is on it
+		for d in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
+			_sprite(ci, Data.BOSS_ART[kind], at + d, Color.WHITE)
+	_sprite(ci, Data.BOSS_ART[kind], at)
+	# its glowing core
 	var beat := 0.5 + 0.5 * sin(sim.tick * 0.18)
 	var core: Color = [Color("ff4fd8"), Color("fff27a"), Color("ff4a5c")][kind]
 	ci.draw_circle(at, 7.0 + beat * 2.0, Color(core.r, core.g, core.b, 0.35))
@@ -467,29 +427,28 @@ func _creature(ci: CanvasItem, kind: int, at: Vector2) -> void:
 func _boss(ci: CanvasItem) -> void:
 	var first := floori(sim.cam / CS / Sim.BOSS_EVERY) * Sim.BOSS_EVERY
 	for r0 in [first, first + Sim.BOSS_EVERY]:
-		if r0 < Sim.BOSS_EVERY or r0 <= sim.boss_done or sim.warping or r0 * CS > sim.cam + H or (r0 + Sim.BOSS_ROWS) * CS < sim.cam:
+		if r0 < Sim.BOSS_EVERY or r0 <= sim.boss_done or sim.warping or r0 * CS > sim.cam + H or (r0 + Sim.BOSS_OPEN) * CS < sim.cam:
 			continue
-		var box_ := Rect2(Sim.OX + Sim.BOSS_C0 * CS, r0 * CS, (Sim.BOSS_C1 - Sim.BOSS_C0) * CS, Sim.BOSS_ROWS * CS)
-		var glow_ := 0.55 + 0.35 * sin(sim.tick * 0.1)
-		ci.draw_rect(box_, Color(0.06, 0.02, 0.08, 0.45))  # the slab darkened, so the creature stands out
-		ci.draw_rect(box_.grow(3), Color(1, 0.62, 0.9, glow_), false, 2.0)
+		var home := Vector2(150, (r0 + Sim.BOSS_ROWS / 2.0) * CS)
 		var kind := posmod(r0 / Sim.BOSS_EVERY - 1, 3)
 		var fighting: bool = sim.boss_at == r0
-		_creature(ci, kind, sim.boss_spot() if fighting else Vector2(150, box_.get_center().y))
+		var mid: Vector2 = sim.boss_spot() if fighting else home
+		_creature(ci, kind, mid)
 		var left: float = clampf(sim.boss_hp / sim.boss_max(r0), 0.0, 1.0) if fighting else 1.0
-		var bar := Rect2(box_.position.x, box_.position.y - 12, box_.size.x, 7)
+		var bar := Rect2(mid.x - 34, mid.y - 34, 68, 6)
 		ci.draw_rect(bar.grow(2), Color(0.08, 0.05, 0.08, 0.85))
 		ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * left, bar.size.y)), Color("ff7ad0"))
-		var at := Vector2(0, box_.position.y - 18)
+		var x := clampf(mid.x, 75.0, 225.0) - 150.0  # the words stay on screen
+		var at := Vector2(x, mid.y - 40)
 		var name_: String = BOSS_NAMES[kind]
 		if fighting and sim.boss_limit() > 0:
 			name_ += "  ·  beat %d s" % ceili(sim.boss_limit() / 60.0)
-		ci.draw_string_outline(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 14, 4, Color(0.08, 0.05, 0.08, 0.85))
-		ci.draw_string(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 14, Color("ffd6f1"))
+		ci.draw_string_outline(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, 4, Color(0.08, 0.05, 0.08, 0.85))
+		ci.draw_string(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, Color("ffd6f1"))
 		if fighting and not sim.boss_hot:
-			var hint := Vector2(0, box_.end.y + 20)
-			ci.draw_string_outline(font, hint, "Drag your aim onto the core", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
-			ci.draw_string(font, hint, "Drag your aim onto the core", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
+			var hint := Vector2(x, mid.y + 40)
+			ci.draw_string_outline(font, hint, "Drag your aim onto it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
+			ci.draw_string(font, hint, "Drag your aim onto it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
 
 func _top(ci: CanvasItem) -> void:
 	_boss(ci)

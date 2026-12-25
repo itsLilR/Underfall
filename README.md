@@ -19,7 +19,7 @@
 | 🪨 | **Endless digging** | The ship digs by itself; tap to fire harder, drag to aim while the drill holds still |
 | ⚡ | **Four weapons** | Laser, arc lightning, mortars and drones |
 | 🎴 | **Perks** | Collect XP and pick one of three, for this dive |
-| 🟣 | **Boss rocks** | A moving creature every 500 m: crystal crab, ember worm, stone eye. Drag your aim onto its glowing core to kill it in about 30 seconds instead of 60. Breaking a new one pays skill points and bolts; a repeat pays bolts. Beat your best time (plus 10%) to double the bolts |
+| 🟣 | **Bosses** | A moving creature every 500 m: crystal crab, ember worm, stone eye. Drag your aim anywhere on it to kill it in about 30 seconds instead of 60. Breaking a new one pays skill points and bolts; a repeat pays bolts. Beat your best time (plus 10%) to double the bolts |
 | 🌳 | **Skill tree** | Points from depth, kept for good. A skill opens once everything linked above it is learned. The tree scrolls |
 | 🛡️ | **Gear** | Drill, hull, core and engine pieces, five of each to find, levelled with bolts |
 | 🔁 | **Dives** | End one for bolts and a permanent boost, which is largest once digging slows to 10 m a minute, averaged over 3 minutes. Reaching that also moves the hard rock 150 m deeper |

@@ -1,12 +1,59 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.4.0"
-const NEWS := ["Bosses move: drag your aim onto the glowing core to kill them twice as fast", "Three boss creatures, and new best times"]
+const VER := "2.4.1"
+const NEWS := ["Bosses float free: aim anywhere on the creature to hit it"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
 const C := 34
+
+# the creatures at every 500 m: one letter a pixel, "." is clear
+const BOSS_PIX := 4.0
+const CRAB := [
+	"..cc...........cc..",
+	".cwcc.........ccwc.",
+	".cc.c...ccc...c.cc.",
+	"..cc...cwwwc...cc..",
+	"...dd.ddddddd.dd...",
+	"....ddppppppppdd...",
+	"...dpppp...ppppd...",
+	"..dpppp.....ppppd..",
+	"..dppppp...pppppd..",
+	"...ddpppppppppdd...",
+	"..dd.ddddddddd.dd..",
+	".dd..d.......d..dd.",
+]
+const WORM := [
+	".....ddddddd.....",
+	"...ddoooooooodd..",
+	"..dooyooooooyood.",
+	".dooywoooooooyood",
+	".doooo.....ooooOd",
+	".dooo.......oooOd",
+	".dooo.......oooOd",
+	".doooo.....ooooOd",
+	".dOooooooooooooOd",
+	"..dOOoooooooOOOd.",
+	"...ddOOOOOOOOdd..",
+	".....dttdttdd....",
+]
+const EYE := [
+	".....ggggggg.....",
+	"...ggssssssssgg..",
+	"..gssswwwwwsssg..",
+	".gsswwwwwwwwwssg.",
+	"gsswwwiiiiiwwwssg",
+	"gswwwii...iiwwwsg",
+	"gswwwii...iiwwwsg",
+	"gsswwwiiiiiwwwssg",
+	".gsswwwwwwwwwssg.",
+	"..gssswwwwwsssg..",
+	"...ggssssssssgg..",
+	".....ggggggg.....",
+]
+const BOSS_ART := [CRAB, WORM, EYE]
+
 const OX := -3.0
 
 const LAYERS := [["Rust shelf", 10.0], ["Cobalt deep", 222.0], ["Moss vault", 165.0], ["Rose quartz", 322.0], ["Amber root", 34.0]]

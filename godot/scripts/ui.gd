@@ -1184,6 +1184,21 @@ func show_summary(now: Dictionary, was: Dictionary) -> void:
 		v.add_child(lbl("The small numbers compare with your last dive.", 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
 	v.add_child(go("Keep digging", "", func(): m.open_screen(0), true, true))
 
+## a boss that was not broken in time: the only way on is to end the dive
+func show_lost() -> void:
+	var r0: int = sim.boss_lost
+	var v := _cover(14)
+	_title(v, "The boss wins")
+	v.add_child(lbl("Time ran out with %d%% of its health left." % maxi(1, roundi(100.0 * sim.boss_hp / sim.boss_max(r0))), 15, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	var g := sim.gain()
+	var keep := vbox(4)
+	add(keep, [lbl("You keep %s%s" % [Meta.bolts(sim.scrap()), " and +%s%% damage and gold" % _num(g) if g else ""], 16, GOLD, 600, HORIZONTAL_ALIGNMENT_CENTER, true)])
+	v.add_child(_card(keep))
+	var next: float = Sim.GRUDGE * mini(int(sim.gear.grudge.get(str(r0), 0)) + 1, Sim.GRUDGE_MAX)
+	v.add_child(lbl(("You restart at %d m, just after the last boss." % (r0 - Sim.BOSS_EVERY + 1)) if r0 > Sim.BOSS_EVERY else "You start again from the top.", 15, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	v.add_child(lbl("Next try: +%d%% damage against it, plus 1%% for each of your levels." % roundi(next * 100), 15, GREEN, 600, HORIZONTAL_ALIGNMENT_CENTER, true))
+	v.add_child(go("End dive and retry", "", func(): m.end_dive()))
+
 func show_end() -> void:
 	var v := _cover(11)
 	_title(v, "End this dive?")
@@ -1203,7 +1218,9 @@ func show_end() -> void:
 	var pace := Meta.pace(sim)
 	var t := "" if pace < 0 else "You dig %d m a minute now. " % pace
 	var why := t + ("That is still a good speed, so there is no hurry." if t != "" else "Worth doing once digging takes much longer than it did at the start.")
-	if sim.front < 300:
+	if sim.boss_at:
+		why = "You are in a boss fight. Ending now counts as running away: you restart after the previous boss, with no damage bonus."
+	elif sim.front < 300:
 		why = "It is early to stop. The first few hundred metres are the easy part."
 	elif Meta.maxed(sim):
 		why = "End dive recommended: maximum boost reached. It also moves the hard rock %d m deeper." % Sim.PUSH

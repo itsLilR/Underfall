@@ -120,7 +120,7 @@ func close() -> void:
 	open_screen(0)
 
 func open_screen(o: int) -> void:
-	if sim.picking or open == 11 or (open == 3 and haul != null):
+	if sim.picking or open == 11 or (open == 3 and haul != null) or (open == 13 and sim.boss_lost):
 		return
 	if o == 10 and open != 0:
 		return
@@ -143,6 +143,7 @@ func open_screen(o: int) -> void:
 			_check()
 			ui.show_awards(0)
 		7: ui.show_end()
+		13: ui.show_lost()
 		8: ui.show_move()
 		9: ui.show_update()
 		10: ui.show_damage()
@@ -210,8 +211,12 @@ func _warp_start() -> void:
 	warp_s = 0.0
 	warp_done = false
 	# a boss from last dive is where the warp stops: nothing to dig behind the screen
-	warp_done = sim.boss_jump()
-	warp_jumped = warp_done or sim.warp_jump()
+	if sim.retried:  # a retry is already where it starts
+		warp_done = true
+		warp_jumped = sim.front > 0
+	else:
+		warp_done = sim.boss_jump()
+		warp_jumped = warp_done or sim.warp_jump()
 	warp_from = sim.front
 	ui.show_warp()
 
@@ -236,14 +241,14 @@ func _warp(delta: float) -> void:
 func _warp_end() -> void:
 	sim.quiet = false
 	sim.warping = false
-	if not sim.start_boss:  # a boss warp leaves the ordinary warp's record alone
+	if not sim.start_boss and not sim.retried:  # a boss warp or retry leaves the ordinary warp's record alone
 		sim.warp_done_at()
 		sim.warp_note()
 	chord(4, 0.06)
 	buzz(60)
 	sim.txt = []
 	sim.banner_text = "%d m" % sim.front
-	sim.note = "Warped ahead"
+	sim.note = "Try again" if sim.retried else "Warped ahead"
 	sim.banner = 110
 	open = 12
 	ui.show_summary(sim.gear.sum, sum_prev)
@@ -420,6 +425,8 @@ func _process(delta: float) -> void:
 	drawn += 1
 	if drawn == 120:
 		up.started()
+	if sim.boss_lost and open != 13 and open != 11 and open != 3 and not sim.picking:
+		open_screen(13)
 	if open == 0 and not paused and drawn > 60 and not sim.picking and offer() != "" and not up.was_later(offer()):
 		open_screen(9)
 	if open == 0 or open == 10:

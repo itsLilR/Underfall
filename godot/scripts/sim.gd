@@ -27,12 +27,25 @@ const BOSS_MORTAR := 0.25
 const BOSS_BLAST := 0.02  # health an explosion or falling rock takes when one reaches it
 const BOSS_STRAY := 0.1   # and the most all of those together take in one fight
 const BOSS_OPEN := 9      # rows of rock cleared for the creature to move in
-const BOSS_GRACE := 1.1   # the clock to beat is the best time for that boss, and this much over
+const BOSS_TIME := 2700   # ticks to break it in: 45 s
+# each fight rolls how hard it is: [name, how often, least and most its health is multiplied by]
+const BOSS_HARDS := [["Normal", 0.6, 1.0, 1.5], ["Close call", 0.25, 1.9, 2.2], ["Enraged", 0.15, 2.6, 3.0]]
+const GRUDGE := 0.15      # more damage against a boss for each time it has beaten you
+const GRUDGE_MAX := 5
+const LEVEL_EDGE := 0.01  # more damage against bosses for each perk level,
+const LEVEL_MAX := 0.5    # up to this
+const DEEP_BOSS := 0.04   # and each boss deeper has this much more health,
+const DEEP_MAX := 0.5     # up to this
 const BOSS_PAST := 250  # metres past a warped-to boss before the skipped depth pays out
 const BOSS_ROWS := 6
 const BOSS_C0 := 6       # the columns it covers, wide enough to stop the drill
 const BOSS_C1 := 28
 const BOSS_TOUGH := 1.5  # its health, against the same patch of plain rock
+var boss_hard := 1.0     # this fight's health multiplier, and which of BOSS_HARDS it is
+var boss_kind := 0
+var boss_lost := 0       # the boss that has just beaten you; the dive has to be ended
+var retried := false     # this dive is a retry, so there is nothing to warp to
+var base_m := 0          # depth a retry dive started at, which pays no bolts
 var boss_done := 0       # no boss rock starts at or above this depth: broken, or warped past
 var boss_at := 0         # the one taking damage, and what it has left
 var boss_hp := 0.0
@@ -94,7 +107,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "boss_best": 0, "boss_clock": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -477,7 +490,7 @@ func boss_cut(from_: Vector2, e: Dictionary) -> Dictionary:
 	return e
 
 func _boss_tick() -> void:
-	if warping:
+	if warping or boss_lost:
 		return
 	if boss_at == 0:
 		var r0 := (front + 2) / BOSS_EVERY * BOSS_EVERY
@@ -486,6 +499,9 @@ func _boss_tick() -> void:
 		boss_at = r0
 		boss_hp = boss_max(r0)
 		boss_t = 0
+		var roll := r_()
+		boss_kind = 0 if roll < BOSS_HARDS[0][1] else (1 if roll < BOSS_HARDS[0][1] + BOSS_HARDS[1][1] else 2)
+		boss_hard = lerpf(BOSS_HARDS[boss_kind][2], BOSS_HARDS[boss_kind][3], r_())
 		boss_pow = frenzy > 0
 		boss_cap = false
 		boss_stray = 0.0
@@ -494,6 +510,8 @@ func _boss_tick() -> void:
 		# what the next warp hands back if this is the deepest boss the dive meets
 		if r0 > int(gear.boss.get("r0", 0)):
 			gear.boss = {"r0": r0, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
+	if quiet:  # behind a menu the whole fight waits
+		return
 	if boss_t >= 0 and stop == 0:  # Time stop holds the clock and the creature
 		boss_t += 1
 	# any laser touching it counts in full, aimed or not
@@ -513,11 +531,17 @@ func _boss_tick() -> void:
 		_show_hits()
 	if boss_hp <= 0:
 		_boss_break(boss_at)
+	elif boss_t >= BOSS_TIME:
+		boss_lost = boss_at
+		cap = null
+		buzz.emit(300)
+		_play(70, 0.8, 0.2, "sine", 30)
 
 ## damage to the creature from one of the six kinds, as the damage screen lists them
 func _boss_hurt(amount: float, kind: int) -> void:
-	if boss_at == 0:
+	if boss_at == 0 or quiet or boss_lost:
 		return
+	amount *= boss_edge()
 	if frenzy:
 		amount *= 2.0
 	amount = clampf(amount, 0.0, maxf(0.0, boss_hp))
@@ -557,30 +581,47 @@ func _boss_near(x: float, y: float, reach: float) -> bool:
 
 ## ticks left to beat the best time for this boss, or -1 when there is no clock
 func boss_limit() -> int:
-	var best := int(gear.boss_clock.get(str(boss_at), 0))
-	if boss_at == 0 or boss_t < 0 or best == 0:
+	if boss_at == 0 or boss_t < 0:
 		return -1
-	return maxi(0, int(best * BOSS_GRACE) - boss_t)
+	return maxi(0, BOSS_TIME - boss_t)
+
+## the extra damage earned by losing to this boss
+func grudge(r0: int) -> float:
+	return GRUDGE * mini(int(gear.grudge.get(str(r0), 0)), GRUDGE_MAX)
+
+## all your extra damage against this boss: levels, and the grudge for losses to it
+func boss_bonus(r0: int) -> float:
+	return minf(LEVEL_EDGE * lvl, LEVEL_MAX) + grudge(r0)
+
+static func boss_depth(r0: int) -> float:
+	return 1.0 + minf(DEEP_BOSS * maxi(0, r0 / BOSS_EVERY - 1), DEEP_MAX)
+
+## how much each hit counts: the bonus raises it; depth and a harder roll lower it
+func boss_edge() -> float:
+	return (1.0 + boss_bonus(boss_at)) / (boss_hard * boss_depth(boss_at))
+
+## what you had at a boss, for a retry to hand back
+func _snapshot() -> Dictionary:
+	return {"ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 
 func _boss_break(r0: int) -> void:
 	_show_hits()  # the last blow
 	boss_hot = false
 	var at := boss_spot()  # read before the fight is put away
-	var won := boss_limit() > 0
+	var won := boss_kind > 0  # a hard one beaten
 	stop = 0
-	if boss_t >= 0 and not boss_pow:
-		var best := int(gear.boss_clock.get(str(r0), 0))
-		gear.boss_clock[str(r0)] = mini(best, boss_t) if best else boss_t
+	gear.grudge.erase(str(r0))
+	gear.after[str(r0)] = _snapshot()
 	boss_done = r0 + BOSS_ROWS - 1
 	boss_at = 0
 	# a boss broken before pays bolts only
 	var points := 1 + r0 / BOSS_EVERY if r0 > int(gear.boss_best) else 0
 	gear.boss_best = maxi(int(gear.boss_best), r0)
-	var parts := r0 / 20 * (2 if won else 1)  # beating the clock doubles the bolts
+	var parts := r0 / 20 * (2 if won else 1)  # beating a hard one doubles the bolts
 	gear.sp = int(gear.sp) + points
 	gear.parts += parts
 	banner = 140
-	banner_text = "Beat the clock" if won else "Boss broken"
+	banner_text = "%s beaten" % BOSS_HARDS[boss_kind][0] if won else "Boss broken"
 	note = "+%d skill points, +%d bolts" % [points, parts] if points else "+%d bolts" % parts
 	shake = 14
 	rings.append({"x": at.x, "y": at.y, "r": 10.0, "m": 160.0, "c": Color8(255, 150, 230), "f": true})
@@ -652,9 +693,10 @@ func use_cap() -> void:
 		2:
 			if boss_at:  # a fifth of the creature's health
 				var mid := boss_spot()
-				boss_hp -= boss_max(boss_at) * 0.2
-				tally[4] += boss_max(boss_at) * 0.2
-				_hit_text(boss_max(boss_at) * 0.2, Color("ffd34d"), true)
+				var part := minf(boss_hp, boss_max(boss_at) * 0.2 * boss_edge())
+				boss_hp -= part
+				tally[4] += part
+				_hit_text(part, Color("ffd34d"), true)
 				rings.append({"x": mid.x, "y": mid.y, "r": 8.0, "m": 90.0, "c": Color8(255, 190, 130), "f": true})
 				shake = 12
 				_play(130, 0.34, 0.14, "sine", 55)
@@ -1295,9 +1337,36 @@ func _land(w: Dictionary, depth: int) -> void:
 	stat("m", front)
 
 func scrap() -> int:
-	return int((front - skip_m) / 2 * (1.0 + 0.25 * pc(3, 4)) * (1.0 + 0.1 * sk("h5")))
+	return int(maxi(0, front - skip_m - base_m) / 2 * (1.0 + 0.25 * pc(3, 4)) * (1.0 + 0.1 * sk("h5")))
 
+## ending the dive in the middle of a fight is running away: the same restart, without the grudge
 func end_dive() -> void:
+	var lost := boss_lost if boss_lost else boss_at
+	if boss_lost:
+		gear.grudge[str(lost)] = mini(int(gear.grudge.get(str(lost), 0)) + 1, GRUDGE_MAX)
+	_reset_dive()
+	retried = lost > 0
+	if lost > BOSS_EVERY:
+		_retry(lost)
+
+## 499 m above the boss that won, with what you had at the one before
+func _retry(r0: int) -> void:
+	var prev := r0 - BOSS_EVERY
+	var w: Dictionary = gear.after.get(str(prev), gear.boss_warp)
+	if w.is_empty():
+		return
+	_land(w, prev + 1)
+	stat("m", -front)  # skipped, not drilled
+	base_m = front
+	boss_done = prev + BOSS_ROWS - 1
+	boss_at = 0
+	gear.boss = w.duplicate(true)
+	gear.boss["r0"] = prev
+	rock0 = int(gear.st.rock)
+
+func _reset_dive() -> void:
+	boss_lost = 0
+	base_m = 0
 	if front >= 50:
 		stat("dives")
 		gear.last = front
@@ -1728,7 +1797,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap], "rock0": rock0, "skip": [start_boss, skip_m]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -1808,6 +1877,16 @@ func from_save(q: Dictionary) -> void:
 		boss_t = int(bs[3]) if bs.size() > 3 else -1
 		boss_pow = bool(bs[4]) if bs.size() > 4 else false
 		boss_cap = bool(bs[5]) if bs.size() > 5 else false
+		base_m = int(was.get("base", 0))
+		if bs.size() > 8:
+			boss_hard = float(bs[6])
+			boss_kind = int(bs[7])
+			boss_lost = int(bs[8])
+		elif boss_at:  # a fight from before bosses could win starts its clock afresh
+			boss_t = 0
+			boss_hard = 1.0
+			boss_kind = 0
+			boss_lost = 0
 		rock0 = int(was.get("rock0", -1))
 		var sm: Array = was.get("skip", [0, 0])
 		start_boss = int(sm[0])

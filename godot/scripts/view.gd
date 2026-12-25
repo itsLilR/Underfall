@@ -473,10 +473,19 @@ func _boss_words(ci: CanvasItem) -> void:
 		var x := clampf(mid.x, 75.0, 225.0) - 150.0  # the words stay on screen
 		var at := Vector2(x, mid.y - 40)
 		var name_: String = BOSS_NAMES[kind]
-		if fighting and sim.boss_limit() > 0:
-			name_ += "  ·  beat %d s" % ceili(sim.boss_limit() / 60.0)
+		var tone := Color("ffd6f1")
+		if fighting and sim.boss_limit() >= 0:
+			var left := ceili(sim.boss_limit() / 60.0)
+			name_ += "  ·  %d s" % left
+			if left <= 10:
+				tone = Color("ff6a5a")
+			var hard: String = Sim.BOSS_HARDS[sim.boss_kind][0]
+			hard += "  ·  +%d%% damage" % roundi(sim.boss_bonus(r0) * 100)
+			var above := at - Vector2(0, 14)
+			ci.draw_string_outline(font, above, hard, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
+			ci.draw_string(font, above, hard, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, [Color("bdf08a"), Color("ffb84d"), Color("ff6a5a")][sim.boss_kind])
 		ci.draw_string_outline(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, 4, Color(0.08, 0.05, 0.08, 0.85))
-		ci.draw_string(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, Color("ffd6f1"))
+		ci.draw_string(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, tone)
 		if fighting and not sim.boss_hot:
 			var hint := Vector2(x, mid.y + 40)
 			ci.draw_string_outline(font, hint, "Put your aim on it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))

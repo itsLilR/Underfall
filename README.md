@@ -1,12 +1,12 @@
 <div align="center">
 
-# ⛏️ Underfall
+# ⛏️ Underfall 2
 
 **An endless digging game for Android: a drill ship, glowing rock that breaks into gold, and upgrades that keep going.**
 
-![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)
-![Built with](https://img.shields.io/badge/built%20with-HTML%20canvas%20%2B%20Java-f0824a)
-![Version](https://img.shields.io/badge/game-0.16.0-blue)
+![Platform](https://img.shields.io/badge/platform-Android%207%2B-3DDC84?logo=android&logoColor=white)
+![Built with](https://img.shields.io/badge/built%20with-Godot%204.8-478CBF?logo=godotengine&logoColor=white)
+[![Release](https://img.shields.io/github/v/release/itsLilR/Underfall)](../../releases/latest)
 
 </div>
 
@@ -17,50 +17,55 @@
 | | Feature | What you get |
 |---|---|---|
 | 🪨 | **Endless digging** | The ship digs by itself; tap to fire harder, drag to aim |
-| ⚡ | **Four weapons** | Lance, arc lightning, mortars and drones |
+| ⚡ | **Four weapons** | Laser, arc lightning, mortars and drones |
 | 🎴 | **Perks** | Collect XP and pick one of three, for this dive |
-| 🌳 | **Skill tree** | A point every 50 m, kept for good |
+| 🌳 | **Skill tree** | Points from depth, kept for good. A skill opens once everything linked above it is learned |
 | 🛡️ | **Gear** | Drill, hull, core and engine pieces, levelled with bolts |
+| 🔁 | **Dives** | End one for bolts and a permanent boost, which is largest once digging slows to 25 m a minute |
+| ⏩ | **Warp** | A new dive skips the very fast start |
+| ⏯️ | **Pause and speed** | Pause screen, ×2 speed, and ×3 once Deep core is level 5 |
 | 🏆 | **Achievements** | Endless tiers that pay bolts or skill points |
 | 🌙 | **Away rewards** | Gold, bolts and XP while the game is closed |
-| 🔄 | **Updates itself** | New game and app versions arrive inside the app, signature checked |
-| 💾 | **Saves** | On the phone, backed up before each update; a code moves it to another device |
+| 🔄 | **Updates itself** | New versions arrive inside the app, signature checked |
+| 💾 | **Saves** | On the phone, backed up before each update |
 
-No ads, no accounts, no analytics. The app uses the internet to check GitHub for updates and to load two fonts from Google Fonts.
+No ads, no accounts, no analytics. The app uses the internet only to check GitHub for updates.
 
 ## 📲 Install
 
-1. Download [**underfall-1.6.apk**](../../raw/main/underfall-1.6.apk) on your phone
+1. On your phone, open the [**latest release**](../../releases/latest) and download the `.apk`
 2. Open it and allow installs from your browser if Android asks
-3. Later versions are offered inside the app. Don't uninstall, or the save goes with it
+3. Later versions are offered inside the app, or check in **Settings**. Don't uninstall, or the save goes with it
+
+Underfall 2 installs beside the older Underfall app and keeps its own save.
 
 ## 🔒 Permissions
 
 | Permission | Why |
 |---|---|
-| Internet | Update checks and fonts |
+| Internet | Update checks and downloads |
 | Vibrate | Buzz on taps and upgrades |
-| Notifications | "Updated" notice and the optional storage-full reminder |
 | Install other apps | Installing its own updates |
 
 ## 🗂️ What's in here
 
 | Path | What it is |
 |---|---|
-| `concept/drill.html` | The whole game, one file |
-| `android/` | The Java app around it |
-| `android/release.mjs` | Signs a release and writes the update files |
-| `godot/` | The game rebuilt in Godot 4.8. App name "Underfall 2", installs beside the older Underfall app. Built with `node godot/release.mjs . --app` |
-| `godot.json`, `godot-*.pck`, `underfall-godot-*.apk` | Signed updates and installer for the Godot test app |
-| `latest.json`, `game-*.html`, `underfall-*.apk` | Update files the app reads. Keep them at the root |
+| `godot/` | Source for Underfall 2 |
+| `godot.json`, `godot-*.pck`, `underfall-godot-*.apk` | Signed update files Underfall 2 reads. Keep them at the root |
+| `concept/drill.html` | The older HTML version of the game, one file |
+| `android/` | The Java app around the HTML version |
+| `latest.json`, `game-*.html`, `underfall-1.6.apk` | Update files the older app reads. Keep them at the root |
 
 ## 🔧 Build
 
-Needs Android SDK 36, JDK 17 or newer and Gradle 9.3.1.
+Needs Godot 4.8 with its export templates, the Android SDK, a JDK and Node.js.
 
 ```
-cd android
-gradle assembleDebug
+node godot/release.mjs .          # game update (small pack)
+node godot/release.mjs . --app    # also builds a new APK
 ```
 
-A release build also needs signing keys in `~/.underfall-keys`. They are not in this repository.
+Releasing needs the signing keys in `~/.underfall-keys`. They are not in this repository.
+
+The older HTML app builds with `cd android` then `gradle assembleDebug` (Android SDK 36, JDK 17 or newer, Gradle 9.3.1).

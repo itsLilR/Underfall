@@ -245,5 +245,12 @@ static func haul(s: Sim, h: float, sample := false) -> Dictionary:
 static func pace(s: Sim) -> int:
 	return s.marks[6] - s.marks[0] if s.marks.size() == 7 else -1
 
+static func maxed(s: Sim) -> bool:
+	## this dive has all the boost one dive can give
+	return Sim.gain(s.front) >= Sim.BOOST
+
+static func recommend(s: Sim) -> bool:
+	return slow(s) or maxed(s)
+
 static func slow(s: Sim) -> bool:
 	return s.front >= 300 and pace(s) >= 0 and pace(s) < s.fast * 0.35

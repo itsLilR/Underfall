@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.18.3"
-const NEWS := ["Smoother laser hit points", "Red gems blast a wider area"]
+const VER := "0.18.4"
+const NEWS := ["End dive is recommended at maximum boost too", "A gold dot on Gear tells you when"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

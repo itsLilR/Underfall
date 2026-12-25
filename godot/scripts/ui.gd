@@ -331,7 +331,7 @@ func paint_nav() -> void:
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tag.add_child(lbl("New", 12, DARK, 600))
 		b.add_child(at(tag, w - 38, 0, 34, 16))
-		tabs.append({"k": t[1], "dot": dot, "new": tag, "on": on})
+		tabs.append({"k": t[1], "dot": dot, "new": tag, "on": on, "w": w})
 		x += w
 	_dots()
 
@@ -345,7 +345,11 @@ func _dots() -> void:
 			"gb":
 				new_ = sim.new_piece
 				dot = not new_ and range(4).any(func(i): return sim.gear.parts >= Meta.gcost(int(sim.gear.lv[i])))
-		t.dot.visible = dot
+		var rec: bool = t.k == "gb" and Meta.recommend(sim)
+		if t.k == "gb":
+			restyle_panel(t.dot, Color("ffd35c") if rec else GREEN)
+			t.dot.position.x = t.w / 2 - 22 if rec else t.w / 2 + 9
+		t.dot.visible = dot or rec
 		t.new.visible = new_
 
 # ---- refreshed every frame ----
@@ -393,7 +397,7 @@ func _live(delta: float) -> void:
 	if live_t < 0.5 or not refresh_screen.is_valid() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return
 	live_t = 0
-	var key := str([m.open, int(sim.gear.parts), int(sim.gear.sp), sim.gear.own, m.rdy, Sim.gain(sim.front), sim.scrap() if m.open == 2 else 0])
+	var key := str([m.open, int(sim.gear.parts), int(sim.gear.sp), sim.gear.own, m.rdy, Sim.gain(sim.front), sim.scrap() if m.open == 2 else 0, Meta.recommend(sim)])
 	if key != live_key:
 		live_key = key
 		refresh_screen.call()
@@ -538,18 +542,20 @@ func show_gear() -> void:
 		es = "This dive has reached the most boost one dive can give."
 	elif float(sim.gear.pow) > 0:
 		es = "Dive power: +%s%% damage and gold" % _num(sim.gear.pow)
-	if Meta.slow(sim):
+	if Meta.recommend(sim):
 		v.add_child(_end_notice())
 	else:
 		v.add_child(lbl(es, 13, SOFT, 400, 0, true))
 	v.add_child(go("End dive", "%s, %s" % ["+%s%% damage and gold" % _num(g) if g else "boost starts at 100 m", Meta.bolts(sim.scrap())], func(): m.open_screen(7), true, true))
 	refresh_screen = show_gear
 
-## shown above End dive once digging has slowed enough that a new dive pays off
+## shown above End dive once a new dive pays off: maximum boost reached, or digging has slowed
 func _end_notice() -> PanelContainer:
+	var why := "Speed is down to %d m a minute. Your fastest this dive was %d. Ending is recommended below %d." % [Meta.pace(sim), sim.fast, ceili(sim.fast * 0.35)]
+	if Meta.maxed(sim):
+		why = "This dive has given all the boost it can, +%s%%. Going deeper only adds bolts." % _num(Sim.BOOST)
 	var t := vbox(2)
-	add(t, [lbl("End dive recommended", 15, GOLD, 600),
-		lbl("Speed is down to %d m a minute. Your fastest this dive was %d. Ending is recommended below %d." % [Meta.pace(sim), sim.fast, ceili(sim.fast * 0.35)], 13, INK, 500, 0, true)])
+	add(t, [lbl("End dive recommended", 15, GOLD, 600), lbl(why, 13, INK, 500, 0, true)])
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", box(Color("3d2b30"), 12, GO, 2, Vector4(12, 8, 12, 8)))
 	p.add_child(t)
@@ -1037,6 +1043,8 @@ func show_end() -> void:
 	var why := t + ("That is still a good speed, so there is no hurry." if t != "" else "Worth doing once digging takes much longer than it did at the start.")
 	if sim.front < 300:
 		why = "It is early to stop. The first few hundred metres are the easy part."
+	elif Meta.maxed(sim):
+		why = "This dive has given all the boost it can. A new dive starts fast again."
 	elif Meta.slow(sim):
 		why = t + "That is slow: a new dive goes fast again and earns skill points quicker."
 	v.add_child(lbl(why, 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))

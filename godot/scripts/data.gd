@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.0.4"
-const NEWS := ["The drill no longer moves towards your finger when you tap or drag"]
+const VER := "2.0.5"
+const NEWS := ["Reopening the game keeps the rock as you left it"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

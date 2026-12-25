@@ -1249,8 +1249,43 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally)}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock()}
 	return d
+
+## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
+func _pack_rock() -> Array:
+	var out := []
+	for r in rows:
+		if r < maxi(cut_r, front - 26):
+			continue
+		var q: Row = rows[r]
+		var b := PackedByteArray()
+		b.resize(C * 2)
+		for c in C:
+			b[c * 2] = q.t[c]
+			b[c * 2 + 1] = clampi(ceili(q.h[c] / q.m[c] * 255), 1, 255) if q.t[c] and q.m[c] > 0 else 0
+		out.append([r, Marshalls.raw_to_base64(b)])
+	out.sort_custom(func(a, b): return a[0] < b[0])
+	return out
+
+func _unpack_rock(saved: Array) -> void:
+	if saved.is_empty():
+		return  # a save from before 2.0.5 starts with fresh rock, as it did then
+	cut_r = int(saved[0][0])
+	for e in saved:
+		var b := Marshalls.base64_to_raw(str(e[1]))
+		if b.size() != C * 2:
+			continue
+		var r := int(e[0])
+		var q := row(r)
+		for c in C:
+			var t := int(b[c * 2])
+			if t > 5:
+				continue
+			if t and (q.t[c] != t or q.m[c] <= 0):
+				q.m[c] = [0, 10, 19, 4, 8, 16][t] * tough(r)  # rock that fell here
+			q.t[c] = t
+			q.h[c] = q.m[c] * b[c * 2 + 1] / 255.0 if t else 0.0
 
 func from_save(q: Dictionary) -> void:
 	for k in gear.keys():
@@ -1280,6 +1315,9 @@ func from_save(q: Dictionary) -> void:
 			tally = PackedFloat64Array(dm)
 		cut_r = front
 		rows = {}
+		ship.x = float(was.get("x", ship.x))
+		want = ship.x
+		_unpack_rock(was.get("rock", []))
 		layer = front / Data.LAY
 		ship.y = front * CS - 96
 		cam = front * CS - 224

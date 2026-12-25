@@ -363,6 +363,7 @@ func _process(delta: float) -> void:
 			drag_at = null
 		elif sim.held == null and not sim.picking and open == 0 and not paused:
 			sim.held = drag_at
+	sim.pinned = press != null and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	var running := not paused and open in [0, 2, 4, 5, 6]
 	acc = minf(50 * sim.speed, acc + ms * sim.speed) if running else 0.0
 	while acc >= 16.6:

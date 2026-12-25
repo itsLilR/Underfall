@@ -102,6 +102,7 @@ var glide := Vector2(150, 0)
 var sweep: Array = []
 var stream: Array = []
 var held = null  # Vector2 in screen space while a finger aims
+var pinned := false  # a finger is down: the drill stays where it is
 var look = null  # {x, y, t}
 var fall := {"n": 0, "v": 0.0, "x": 0.0, "y": 0.0, "t": 0}
 var gifts: Array = []
@@ -541,8 +542,6 @@ func fire(x: float, y: float) -> void:
 	## one tap, at world position x, y
 	taps += 1
 	chain = 0
-	if held == null:
-		want = clampf(x, 24, 276)
 	var h := aim_rock(ray(x, y))
 	turn(h.ux, h.uy, 0.6, 0.8)
 	look = {"x": x, "y": y, "t": 150}
@@ -652,14 +651,14 @@ func bore() -> void:
 		glide.y = maxf(ship.y + 30, glide.y + clampf((cy(h) - glide.y) * 0.06, -4, 4))
 	var tx := glide.x
 	var ty := glide.y
-	if held != null:
-		want = ship.x  # the drill holds still while you aim
+	if held != null or pinned:
+		want = ship.x  # the drill holds still under your finger
 	elif at == null:
 		want = 150 + (tx - 150) * 0.7
 	var k := lances()
 	var ends := fan(k) if k > 1 and at == null else []
 	var h: Dictionary = ends[floori(tick / 45.0) % k] if ends.size() else aim_rock(ray(tx, ty))
-	if ends.size():
+	if ends.size() and not pinned:
 		want = 150
 	if at != null and not h.has("c"):
 		h.x = tx

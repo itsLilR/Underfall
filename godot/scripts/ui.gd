@@ -209,6 +209,7 @@ func setup(main: Node) -> void:
 	m = main
 	sim = main.sim
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/ui.json"))
+	_warm.call_deferred()
 	size = Vector2(WD, HT)
 	scale = Vector2.ONE * (300.0 / WD)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR  # the game's blocks stay sharp; text must not
@@ -1230,34 +1231,55 @@ func show_end() -> void:
 	v.add_child(hold)
 	v.add_child(go("Keep digging", "", func(): m.open_screen(2), true, true))
 
-func show_move() -> void:
+func show_move(as_code := false) -> void:
 	var v := _cover()
 	_title(v, "Move your save")
-	v.add_child(lbl("Copy this code to your other device, paste it there and tap Load.", 15, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
-	var box_ := TextEdit.new()
-	box_.custom_minimum_size.y = 120
-	box_.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	box_.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	box_.add_theme_font_size_override("font_size", 12)
-	box_.add_theme_stylebox_override("normal", box(Color("140e14"), 12, Color("56434f"), 2, Vector4(10, 10, 10, 10)))
-	box_.text = m.save_code()
-	v.add_child(box_)
+	var files: bool = m.can_pick_files() and not as_code
+	v.add_child(lbl("Save it to a file, then load that file on your other device." if files else "Copy this code to your other device, paste it there and tap Load.", 15, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
 	var note := lbl("", 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true)
-	v.add_child(note)
-	v.add_child(go("Copy code", "", func():
-		DisplayServer.clipboard_set(box_.text)
-		note.text = "Copied."))
-	var again := {"code": ""}
-	v.add_child(go("Load pasted code", "", func():
-		var q = m.read_code(box_.text)
-		if q == null:
-			note.text = "That isn't a full save code. Copy it again and paste all of it."
-		elif again.code != box_.text:
-			again.code = box_.text
-			note.text = "Best %d m, %d bolts. This replaces the save here. Tap Load again to do it." % [int(q.get("best", 0)), int(q.get("parts", 0))]
-		else:
-			m.load_code(q), true, true))
+	if files:
+		var found := {"q": null}
+		var replace := go("Replace my save", "", func(): m.load_code(found.q), true, true)
+		replace.visible = false
+		var then := func(text: String, q):
+			note.text = text
+			found.q = q
+			replace.visible = q != null
+		v.add_child(go("Save to file", "", func(): m.pick_save(true, then)))
+		v.add_child(go("Load from file", "", func(): m.pick_save(false, then), true, true))
+		v.add_child(note)
+		v.add_child(replace)
+		v.add_child(go("Use a code instead", "", func(): show_move(true), true, true))
+	else:
+		var box_ := TextEdit.new()
+		box_.custom_minimum_size.y = 120
+		box_.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		box_.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		box_.add_theme_font_size_override("font_size", 12)
+		box_.add_theme_stylebox_override("normal", box(Color("140e14"), 12, Color("56434f"), 2, Vector4(10, 10, 10, 10)))
+		box_.text = m.save_code()
+		v.add_child(box_)
+		v.add_child(note)
+		v.add_child(go("Copy code", "", func():
+			DisplayServer.clipboard_set(box_.text)
+			note.text = "Copied."))
+		var again := {"code": ""}
+		v.add_child(go("Load pasted code", "", func():
+			var q = m.read_code(box_.text)
+			if q == null:
+				note.text = "That isn't a full save code. Copy it again and paste all of it."
+			elif again.code != box_.text:
+				again.code = box_.text
+				note.text = "Best %d m, %d bolts. This replaces the save here. Tap Load again to do it." % [int(q.get("best", 0)), int(q.get("parts", 0))]
+			else:
+				m.load_code(q), true, true))
 	v.add_child(go("Close", "", func(): m.open_screen(4), true, true))
+
+## draws the perk pictures ahead of time, one a frame, so the first pop-ups do not stutter
+func _warm() -> void:
+	for d in Data.DECK + Data.REPEAT:
+		await m.get_tree().process_frame
+		icon(data.deck[{"power": "big", "riches": "gold", "cache": "over"}.get(d[0], d[0])], Data.RAR[d[3]][1], 52, 3.4).free()
 
 func show_away(h: Dictionary) -> void:
 	var v := _cover()

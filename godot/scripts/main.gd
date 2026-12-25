@@ -380,7 +380,7 @@ func _process(delta: float) -> void:
 			sim.stick = null
 			sim.release()
 		elif not sim.picking and not paused:
-			_steer(delta)
+			_steer()
 	var running := not paused and open in [0, 2, 4, 5, 6]
 	acc = minf(50 * sim.speed, acc + ms * sim.speed) if running else 0.0
 	while acc >= 16.6:
@@ -412,34 +412,37 @@ func _process(delta: float) -> void:
 
 # ---- input: a tap fires at once; dragging past 9 px aims the beam, or steers it with the joystick ----
 var drag_at = null  # where the dragging finger last was
-var stick = null    # {from, to, angle}: the knob's middle, where it is now, and the beam angle it swings
-const STICK_R := 34.0     # how far the knob travels
-const STICK_SPEED := 1.8  # radians a second the beam swings with the knob hard over
-const STICK_MOST := 1.3   # and the furthest it leans from straight down
+var stick = null    # {x0, grab, tap, turned} while a thumb is on the joystick
 
 func _on_stick(p: Vector2) -> bool:
 	return sim.gear.aim == "stick" and absf(p.x - sim.stick_at.x) <= 70.0 and absf(p.y - sim.stick_at.y) <= 34.0
 
-## the beam starts from wherever it is pointing now
 func _grab_stick(p: Vector2) -> void:
-	var to := Vector2(sim.glide.x - sim.ship.x, maxf(1.0, sim.glide.y - sim.ship.y))
-	stick = {"from": sim.stick_at, "to": sim.stick_at, "angle": clampf(atan2(to.x, to.y), -STICK_MOST, STICK_MOST)}
-	sim.look = null
-	_steer_to(p)
-	_steer(0.0)
-
-## only the knob moves, sideways, and stops at each end
-func _steer_to(p: Vector2) -> void:
-	if stick != null:
-		stick.to = stick.from + Vector2(clampf(p.x - stick.from.x, -STICK_R, STICK_R), 0)
-
-func _steer(seconds: float) -> void:
-	var dx: float = stick.to.x - stick.from.x
-	var push := 0.0 if absf(dx) < 4 else minf(1.0, absf(dx) / STICK_R)
-	stick.angle = clampf(stick.angle + signf(dx) * push * push * STICK_SPEED * seconds, -STICK_MOST, STICK_MOST)  # gentle near the middle
-	var at := sim.swing_point(stick.angle)
-	sim.held = Vector2(at.x, at.y - sim.cam)
+	var knob: float = sim.stick_at.x + (sim.gear.wheel / Sim.STICK_MOST * Sim.STICK_R if sim.gear.wheel_on else 0.0)
+	var on_knob := absf(p.x - knob) <= 18.0
+	stick = {"x0": p.x, "grab": p.x - knob if on_knob else 0.0, "tap": on_knob, "turned": false}
 	sim.stick = stick
+	if not on_knob:  # a touch further along the track turns straight to there
+		_turn(p)
+
+func _steer_to(p: Vector2) -> void:
+	if stick != null and (stick.turned or absf(p.x - stick.x0) >= 6):
+		_turn(p)
+
+## the knob's place is the beam's angle
+func _turn(p: Vector2) -> void:
+	stick.turned = true
+	var knob := clampf(p.x - stick.grab - sim.stick_at.x, -Sim.STICK_R, Sim.STICK_R)
+	sim.gear.wheel = knob / Sim.STICK_R * Sim.STICK_MOST
+	sim.gear.wheel_on = true
+	sim.look = null
+	_steer()
+
+## while the thumb is on it the beam also gets the aiming bonus
+func _steer() -> void:
+	if sim.gear.wheel_on:
+		var at := sim.swing_point(sim.gear.wheel)
+		sim.held = Vector2(at.x, at.y - sim.cam)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -459,14 +462,16 @@ func _unhandled_input(e: InputEvent) -> void:
 			sim.fire(p.x, p.y + sim.cam)
 			buzz(50 if sim.taps % 6 == 0 else 28)
 		else:
-			var steered := stick != null
+			if stick != null:
+				if stick.tap and not stick.turned:  # a tap on the knob: back to sweeping by itself
+					sim.gear.wheel_on = false
+					buzz(20)
+				store()
 			press = null
 			drag_at = null
 			stick = null
 			sim.stick = null
 			sim.release()
-			if steered and sim.look != null:
-				sim.look.t = 150  # the crosshair stays a while after the thumb lifts
 	elif e is InputEventScreenTouch and e.pressed and e.index > 0:  # a second finger, while the first is aiming
 		if not paused and not sim.picking and open == 0:
 			sim.tap_cap(view.to_local(e.position))
@@ -485,6 +490,37 @@ func _unhandled_input(e: InputEvent) -> void:
 # ---- moving a save: the same base64 text as the HTML version ----
 func save_code() -> String:
 	return Marshalls.utf8_to_base64(JSON.stringify(sim.to_save()))
+
+const SAVE_NAME := "underfall-save.txt"
+
+func can_pick_files() -> bool:
+	return DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
+
+## the system's own file picker; "then" gets a line to show, and the save found when loading
+func pick_save(saving: bool, then: Callable) -> void:
+	var done := func(ok: bool, paths: PackedStringArray, _filter: int):
+		if ok and paths.size():
+			_picked.call_deferred(saving, paths[0], then)
+	DisplayServer.file_dialog_show("Save" if saving else "Load", OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS), SAVE_NAME if saving else "", false,
+		DisplayServer.FILE_DIALOG_MODE_SAVE_FILE if saving else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, PackedStringArray(["*.txt;Underfall save;text/plain"]), done)
+
+func _picked(saving: bool, path: String, then: Callable) -> void:
+	if open != 8 or not then.is_valid():
+		return
+	if saving:
+		then.call("Saved to the file." if write_save_file(path) else "Couldn't write that file. Try another place, or use a code.", null)
+		return
+	var q = read_code(FileAccess.get_file_as_string(path))
+	then.call("That file isn't an Underfall save." if q == null else "Best %d m, %d bolts. This replaces the save here." % [int(q.get("best", 0)), int(q.get("parts", 0))], q)
+
+func write_save_file(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	var code := save_code()
+	f.store_string(code)
+	f.close()
+	return FileAccess.get_file_as_string(path) == code
 
 func read_code(text: String):
 	var clean := text.strip_edges().replace("\n", "").replace(" ", "")

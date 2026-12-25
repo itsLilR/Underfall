@@ -241,9 +241,9 @@ func row(r: int) -> Row:
 		var t := 0
 		if r >= floori(noise(c * 0.13, 0, seed_) * 9) and noise(c * 0.09 + r * 0.06, r * 0.1 - c * 0.05, seed_ + 2) < 0.735:
 			var h := hashf(c, r, seed_ + 5)
-			if h < 0.011:
+			if h < 0.008:  # red gems
 				t = 3
-			elif h < 0.02:
+			elif h >= 0.011 and h < 0.02:  # blue cells, as common as before
 				t = 4
 			else:
 				t = 2 if noise(c * 0.15 + r * 0.12 + 30, r * 0.16 - c * 0.11, seed_ + 7) * 0.8 + noise(c * 0.4, r * 0.4, seed_ + 8) * 0.2 > 0.7 else 1
@@ -320,7 +320,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	if t == 1 and n("vol") and booms.size() < 8 and r_() < 0.012 * n("vol"):
 		booms.append({"c": c, "r": r, "d": 2.8, "p": tough(r) * 0.6, "w": 5, "s": 4})
 	if t == 3:
-		booms.append({"c": c, "r": r, "d": 6.0 * (1 + 0.1 * sk("b5")), "p": tough(r), "w": 12, "s": 4})
+		booms.append({"c": c, "r": r, "d": 6.0 * (1 + 0.1 * sk("b5")), "p": tough(r) * 2.5, "w": 12, "s": 4})
 	if t == 5:
 		cr = maxi(cr, r)
 		gifts.append({"x": x, "y": y, "l": 0})

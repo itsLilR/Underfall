@@ -19,7 +19,7 @@
 | 🪨 | **Endless digging** | The ship digs by itself; tap to fire harder, drag to aim while the drill holds still |
 | ⚡ | **Four weapons** | Laser, arc lightning, mortars and drones |
 | 🎴 | **Perks** | Collect XP and pick one of three, for this dive |
-| 🟣 | **Boss rocks** | A big shared-health rock every 500 m. Breaking a new one pays skill points and bolts; a repeat pays bolts |
+| 🟣 | **Boss rocks** | A big shared-health rock every 500 m. A fight lasts 30 to 60 seconds. Breaking a new one pays skill points and bolts; a repeat pays bolts. Beat your best time (plus 10%) to double the bolts |
 | 🌳 | **Skill tree** | Points from depth, kept for good. A skill opens once everything linked above it is learned. The tree scrolls |
 | 🛡️ | **Gear** | Drill, hull, core and engine pieces, five of each to find, levelled with bolts |
 | 🔁 | **Dives** | End one for bolts and a permanent boost, which is largest once digging slows to 10 m a minute, averaged over 3 minutes. Reaching that also moves the hard rock 150 m deeper |

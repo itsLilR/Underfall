@@ -396,8 +396,11 @@ func _boss(ci: CanvasItem) -> void:
 		ci.draw_rect(bar.grow(2), Color(0.08, 0.05, 0.08, 0.85))
 		ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * left, bar.size.y)), Color("ff7ad0"))
 		var at := Vector2(0, box_.position.y - 18)
-		ci.draw_string_outline(font, at, "Boss rock", HORIZONTAL_ALIGNMENT_CENTER, 300, 14, 4, Color(0.08, 0.05, 0.08, 0.85))
-		ci.draw_string(font, at, "Boss rock", HORIZONTAL_ALIGNMENT_CENTER, 300, 14, Color("ffd6f1"))
+		var name_ := "Boss rock"
+		if sim.boss_at == r0 and sim.boss_limit() > 0:
+			name_ += "  ·  beat %d s" % ceili(sim.boss_limit() / 60.0)
+		ci.draw_string_outline(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 14, 4, Color(0.08, 0.05, 0.08, 0.85))
+		ci.draw_string(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 14, Color("ffd6f1"))
 
 func _top(ci: CanvasItem) -> void:
 	_boss(ci)

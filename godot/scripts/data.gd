@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.2.0"
-const NEWS := ["The warp stops at the last boss you reached, with the upgrades you had then", "A boss you have broken before pays bolts only"]
+const VER := "2.3.0"
+const NEWS := ["Boss fights last 30 to 60 seconds", "Beat your best time for a boss to double its bolts"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

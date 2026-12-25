@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.18.2"
-const NEWS := ["New repeatable perks after all others are maxed", "Damaged rock changes colour", "Lasers no longer fire into empty space", "The Skills screen no longer runs off the side"]
+const VER := "0.18.3"
+const NEWS := ["Smoother laser hit points", "Red gems blast a wider area"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

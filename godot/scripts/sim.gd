@@ -312,7 +312,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	if t == 1 and n("vol") and booms.size() < 8 and r_() < 0.012 * n("vol"):
 		booms.append({"c": c, "r": r, "d": 2.8, "p": tough(r) * 0.6, "w": 5, "s": 4})
 	if t == 3:
-		booms.append({"c": c, "r": r, "d": 4.6, "p": tough(r), "w": 12, "s": 4})
+		booms.append({"c": c, "r": r, "d": 6.0, "p": tough(r), "w": 12, "s": 4})
 	if t == 5:
 		cr = maxi(cr, r)
 		gifts.append({"x": x, "y": y, "l": 0})
@@ -662,7 +662,7 @@ func bore() -> void:
 	for q in k:
 		var e: Dictionary = ends[q] if ends.size() else meet(h, lane(q, k))
 		var o = stream[q]
-		stream[q] = {"x": o.x + (e.x - o.x) * 0.3, "y": o.y + (e.y - o.y) * 0.3, "o": e.o} if o != null else {"x": e.x, "y": e.y, "o": e.o}
+		stream[q] = {"x": o.x + (e.x - o.x) * 0.18, "y": o.y + (e.y - o.y) * 0.18, "o": e.o} if o != null else {"x": e.x, "y": e.y, "o": e.o}
 		if tick % 6 == 0:
 			hit(e, (0.87 if sk("a4") else 0.58) * (AIMED * (1 + 0.1 * sk("b2")) * (1.4 if pc(1, 2) else 1.0) if held != null else 1.0))
 	if tick % (30 if n("storm") else 45) == 0 or (held != null and pc(1, 1) and tick % 24 == 0 and h.has("c")):

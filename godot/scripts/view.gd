@@ -319,6 +319,23 @@ func _from(o: float) -> Vector2:
 	var side := clampf(o, -1, 1) * 4
 	return Vector2(s.x + s.ax * d - s.ay * side, s.y + s.ay * d + s.ax * side)
 
+var soft_dot: GradientTexture2D
+
+## a round glow that fades to nothing at the edge
+func _soft(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
+	if soft_dot == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.35, 0.7, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.65), Color(1, 1, 1, 0.18), Color(1, 1, 1, 0)])
+		soft_dot = GradientTexture2D.new()
+		soft_dot.gradient = g
+		soft_dot.fill = GradientTexture2D.FILL_RADIAL
+		soft_dot.fill_from = Vector2(0.5, 0.5)
+		soft_dot.fill_to = Vector2(1.0, 0.5)
+		soft_dot.width = 64
+		soft_dot.height = 64
+	ci.draw_texture_rect(soft_dot, Rect2(at - Vector2(r, r), Vector2(r, r) * 2), false, col)
+
 func _glow(ci: CanvasItem) -> void:
 	for s in sim.spark:
 		var col: Color = s.get("c", Color("ffd49a"))
@@ -330,17 +347,21 @@ func _glow(ci: CanvasItem) -> void:
 			continue
 		var a := _from(b.o)
 		var z := Vector2(b.x, b.y)
-		ci.draw_line(a, z, Color8(255, 140, 80, 33), 22 * u)
-		ci.draw_line(a, z, Color8(255, 180, 110, 82), 10 * u)
-		ci.draw_line(a, z, Color8(255, 240, 214, 217), 3.6 * u)
-		ci.draw_circle(z, 14, Color8(255, 180, 110, 40))
-		ci.draw_circle(z, 7, Color8(255, 210, 150, 70))
+		var d := (z - a).normalized()
+		# the wide layers stop short so their square ends stay inside the soft glow
+		ci.draw_line(a, z - d * 11, Color8(255, 140, 80, 33), 22 * u, true)
+		ci.draw_line(a, z - d * 6, Color8(255, 180, 110, 82), 10 * u, true)
+		ci.draw_line(a, z, Color8(255, 240, 214, 217), 3.6 * u, true)
+		_soft(ci, z, 19 * u, Color8(255, 190, 120, 190))
+		_soft(ci, z, 7 * u, Color8(255, 244, 224, 235))
 	for b in sim.beams:
 		var k: float = b.l / 16.0 * 0.85
 		var a := _from(b.o)
 		var z := Vector2(b.x, b.y)
 		for m in [[2.4, Color(1, 0.55, 0.27, k * 0.35)], [1.0, Color(1, 0.84, 0.59, k)], [0.4, Color(1, 1, 1, k)]]:
-			ci.draw_line(a, z, m[1], b.w * m[0] * (0.4 + k * 0.6))
+			var wide: float = b.w * m[0] * (0.4 + k * 0.6)
+			ci.draw_line(a, z - (z - a).normalized() * minf(wide * 0.5, 10.0), m[1], wide, true)
+		_soft(ci, z, 17, Color(1, 0.8, 0.55, k))
 	for b in sim.bolts:
 		var k := minf(1, b.l / 18.0) * 0.8
 		if b.d:

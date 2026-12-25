@@ -11,8 +11,9 @@ const SHOCK := 1.5
 const DRONE_T := 22
 const AIMED := 1.8
 const BOSS_EVERY := 500  # metres between boss rocks
-const BOSS_QUICK := 30.0  # seconds a fight takes a strong drill,
-const BOSS_LONG := 60.0   # and a weak one
+const BOSS_QUICK := 30.0  # seconds a fight takes with the aim on its weak spot throughout,
+const BOSS_LONG := 60.0   # and with no aim on it at all
+const BOSS_SPOT := 30.0   # how near the aim has to be
 const BOSS_GRACE := 1.1   # the clock to beat is the best time for that boss, and this much over
 const BOSS_PAST := 250  # metres past a warped-to boss before the skipped depth pays out
 const BOSS_ROWS := 6
@@ -23,6 +24,7 @@ var boss_done := 0       # no boss rock starts at or above this depth: broken, o
 var boss_at := 0         # the one taking damage, and what it has left
 var boss_hp := 0.0
 var boss_t := 0          # ticks this fight has run; -1 if it began before fights were timed
+var boss_hot := false     # the aim is on its weak spot
 var boss_by := PackedFloat64Array([0, 0, 0, 0, 0, 0])  # recent hits on it, by weapon
 var start_boss := 0      # the boss this dive warped to, 0 after an ordinary warp
 var skip_m := 0          # metres that warp gave away, paying nothing until BOSS_PAST beyond the boss
@@ -69,7 +71,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "boss_best": 0, "boss_times": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "boss_best": 0, "boss_clock": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -373,7 +375,15 @@ static func hsl(h: float, s: float, l: float) -> Color:
 func boss_max(r0: int) -> float:
 	return 10 * tough(r0) * (BOSS_C1 - BOSS_C0) * BOSS_ROWS * BOSS_TOUGH
 
-## hits only measure how strong the drill is: the fight itself is paced in _boss_tick
+## where the creature on the boss rock has got to: its weak spot, and the middle of it
+func boss_spot(back := 0) -> Vector2:
+	var t := (boss_t if boss_t >= 0 else tick) - back
+	var k := posmod(t, 240)
+	var dip := 22.0 * sin(PI * k / 40.0) if k < 40 else 0.0  # a sudden duck every few seconds
+	var r0 := boss_at if boss_at else (front + 2) / BOSS_EVERY * BOSS_EVERY
+	return Vector2(150.0 + 72.0 * sin(t * 0.018) + 16.0 * sin(t * 0.047), r0 * CS + BOSS_ROWS * CS * 0.45 + dip + 5.0 * sin(t * 0.07))
+
+## hits only show which weapons were busy: the fight itself is paced in _boss_tick
 func _boss_hit(c: int, r: int, p: float) -> void:
 	row(r).f[c] = 6
 	if boss_at != r - posmod(r, BOSS_EVERY):
@@ -396,34 +406,34 @@ func _boss_tick() -> void:
 			gear.boss = {"r0": r0, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 	if boss_t >= 0:
 		boss_t += 1
-	var rate := 0.0  # damage a second, smoothed
+	# only a dragged aim counts, so it takes a finger on the creature to be quick
+	boss_hot = held != null and glide.distance_to(boss_spot()) < BOSS_SPOT
+	var full := boss_max(boss_at)
+	var per_s := full / (BOSS_QUICK if boss_hot else BOSS_LONG)
+	boss_hp -= per_s / 60.0
+	var rate := 0.0  # recent hits, to share the damage between weapons
 	for i in 6:
 		rate += boss_by[i]
-	var full := boss_max(boss_at)
-	if rate <= 0.0:  # nothing has hit it yet
-		return
-	# a drill that would take 50 s unpaced gets the long fight, one that would take 1 s the quick one
-	var k := clampf(log(rate / full * 50.0) / log(50.0), 0.0, 1.0)
-	var per_s := full / lerpf(BOSS_LONG, BOSS_QUICK, k)
-	boss_hp -= per_s / 60.0
-	for i in 6:
-		tally[i] += per_s / 60.0 * boss_by[i] / rate
-		boss_by[i] *= 59.0 / 60.0
+	if rate > 0.0:
+		for i in 6:
+			tally[i] += per_s / 60.0 * boss_by[i] / rate
+			boss_by[i] *= 59.0 / 60.0
 	if boss_hp <= 0:
 		_boss_break(boss_at)
 
 ## ticks left to beat the best time for this boss, or -1 when there is no clock
 func boss_limit() -> int:
-	var best := int(gear.boss_times.get(str(boss_at), 0))
+	var best := int(gear.boss_clock.get(str(boss_at), 0))
 	if boss_at == 0 or boss_t < 0 or best == 0:
 		return -1
 	return maxi(0, int(best * BOSS_GRACE) - boss_t)
 
 func _boss_break(r0: int) -> void:
+	boss_hot = false
 	var won := boss_limit() > 0
 	if boss_t >= 0:
-		var best := int(gear.boss_times.get(str(r0), 0))
-		gear.boss_times[str(r0)] = mini(best, boss_t) if best else boss_t
+		var best := int(gear.boss_clock.get(str(r0), 0))
+		gear.boss_clock[str(r0)] = mini(best, boss_t) if best else boss_t
 	boss_done = r0 + BOSS_ROWS - 1
 	boss_at = 0
 	for y in range(r0, r0 + BOSS_ROWS):

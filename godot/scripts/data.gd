@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.19.5"
-const NEWS := ["End dive is now recommended at 20 m a minute, which is also full boost"]
+const VER := "0.19.6"
+const NEWS := ["Each dive that reaches full boost moves the hard rock 150 m deeper"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

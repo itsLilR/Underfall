@@ -1081,7 +1081,7 @@ func show_end() -> void:
 	if sim.front < 300:
 		why = "It is early to stop. The first few hundred metres are the easy part."
 	elif Meta.maxed(sim):
-		why = "End dive recommended: maximum boost reached."
+		why = "End dive recommended: maximum boost reached. It also moves the hard rock %d m deeper." % Sim.PUSH
 	v.add_child(lbl(why, 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
 	# hold for 1.1 s; letting go cancels
 	var hold := button(box(GO))

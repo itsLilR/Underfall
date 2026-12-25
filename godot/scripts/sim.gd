@@ -17,6 +17,7 @@ const UPT := 94.0
 const PICK := 2500.0
 const QUICK := 750.0
 const BOOST := 25.0
+const PUSH := 150  # a dive that reaches full boost moves the hard rock this many metres down
 const FAST := 500  # metres a minute: no boost above this, and a new dive is warped past it
 const SLOW := 20  # metres a minute: full boost
 const PERCH := [Vector2(-30, -2), Vector2(30, -2), Vector2(-46, -18), Vector2(46, -18), Vector2(-22, -27), Vector2(22, -27), Vector2(-50, 8), Vector2(50, 8), Vector2(-10, -40), Vector2(10, -40)]
@@ -48,7 +49,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "push": 0, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -175,10 +176,10 @@ func gm(i: int) -> float:
 	return 1.0 + 0.1 * (int(gear.lv[i]) - 1)
 
 func mult(r: int) -> float:
-	return 0.7 * pow(1.017, maxi(0, r))
+	return 0.7 * pow(1.017, maxi(0, r - int(gear.push)))
 
 func tough(r: int) -> float:
-	return HP * pow(1.022, maxi(0, r))
+	return HP * pow(1.022, maxi(0, r - int(gear.push)))
 
 func raw(i: int) -> float:
 	return Data.GUNS[i].b * pow(1.26, guns[i] - 1) * pow(2.0, int(guns[i] / 10)) * deep_x()
@@ -834,6 +835,8 @@ func end_dive() -> void:
 	if front >= 50:
 		stat("dives")
 		gear.last = front
+	if gain() >= BOOST:
+		gear.push = int(gear.push) + PUSH
 	gear.parts += scrap()
 	var g := gain()
 	gear.pow = roundf((float(gear.pow) + g) * 10) / 10.0

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.8.0"
-const NEWS := ["Bosses can beat you: 45 seconds each", "Deeper bosses are tougher; your levels hit them harder", "Every loss makes you stronger against that boss"]
+const VER := "2.8.1"
+const NEWS := ["Aim at bosses: a sweeping laser does far less", "Normal bosses are tougher", "Enraged can be beaten after two losses"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

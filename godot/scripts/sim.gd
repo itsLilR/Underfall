@@ -29,7 +29,8 @@ const BOSS_STRAY := 0.1   # and the most all of those together take in one fight
 const BOSS_OPEN := 9      # rows of rock cleared for the creature to move in
 const BOSS_TIME := 2700   # ticks to break it in: 45 s
 # each fight rolls how hard it is: [name, how often, least and most its health is multiplied by]
-const BOSS_HARDS := [["Normal", 0.6, 1.0, 1.5], ["Close call", 0.25, 1.9, 2.2], ["Enraged", 0.15, 2.6, 3.0]]
+const BOSS_HARDS := [["Normal", 0.6, 1.25, 1.7], ["Close call", 0.25, 1.85, 2.15], ["Enraged", 0.15, 2.3, 2.6]]
+const SWEEP_SHARE := 0.25  # what the laser does to a boss when it only sweeps across it
 const GRUDGE := 0.15      # more damage against a boss for each time it has beaten you
 const GRUDGE_MAX := 5
 const LEVEL_EDGE := 0.01  # more damage against bosses for each perk level,
@@ -41,6 +42,7 @@ const BOSS_ROWS := 6
 const BOSS_C0 := 6       # the columns it covers, wide enough to stop the drill
 const BOSS_C1 := 28
 const BOSS_TOUGH := 1.5  # its health, against the same patch of plain rock
+var boss_aimed := false   # the laser is on the boss because you put it there
 var boss_hard := 1.0     # this fight's health multiplier, and which of BOSS_HARDS it is
 var boss_kind := 0
 var boss_lost := 0       # the boss that has just beaten you; the dive has to be ended
@@ -514,12 +516,13 @@ func _boss_tick() -> void:
 		return
 	if boss_t >= 0 and stop == 0:  # Time stop holds the clock and the creature
 		boss_t += 1
-	# any laser touching it counts in full, aimed or not
+	# the laser counts in full only when you aim or tap it there
+	boss_aimed = tap_on > 0 or (stream_on and held != null)
 	boss_hot = stream_on or tap_on > 0
 	tap_on = maxi(0, tap_on - 1)
 	var full := boss_max(boss_at)
 	if boss_hot:
-		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0, 0)
+		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0 * (1.0 if boss_aimed else SWEEP_SHARE), 0)
 	var every := 30 if n("storm") else 45
 	if tick % every == 0:
 		var mid := boss_spot()

@@ -486,10 +486,10 @@ func _boss_words(ci: CanvasItem) -> void:
 			ci.draw_string(font, above, hard, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, [Color("bdf08a"), Color("ffb84d"), Color("ff6a5a")][sim.boss_kind])
 		ci.draw_string_outline(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, 4, Color(0.08, 0.05, 0.08, 0.85))
 		ci.draw_string(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, tone)
-		if fighting and not sim.boss_hot:
-			var hint := Vector2(x, mid.y + 40)
-			ci.draw_string_outline(font, hint, "Put your aim on it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
-			ci.draw_string(font, hint, "Put your aim on it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
+		if fighting and not sim.boss_aimed:
+			var hint := Vector2(x, mid.y + 64)
+			ci.draw_string_outline(font, hint, "Aim at it for full damage", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
+			ci.draw_string(font, hint, "Aim at it for full damage", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
 
 ## the power-up floating down, blinking when it is nearly gone
 func _capsule(ci: CanvasItem) -> void:

@@ -23,6 +23,7 @@ class Row:
 	var t := PackedByteArray()  # 0 air, 1 rock, 2 gold, 3 explosive, 4 energy, 5 crate
 	var h := PackedFloat32Array()
 	var f := PackedByteArray()  # flash
+	var m := PackedFloat32Array()  # strength when new
 	var k := PackedByteArray()  # fall countdown
 	func _init() -> void:
 		t.resize(C)
@@ -180,7 +181,7 @@ func raw(i: int) -> float:
 
 func pw(i: int) -> float:
 	var s := [float(sk("b1")), float(sk("s1")), float(sk("s2")), 1.5 * (sk("s3") >> 1)]
-	return raw(i) * (1.0 + 0.1 * s[i]) * gm(2 if i % 2 else 0)
+	return raw(i) * (1.0 + 0.1 * s[i]) * gm(2 if i % 2 else 0) * (1.0 + 0.03 * n("power"))
 
 func price(i: int) -> float:
 	return Data.GUNS[i].cost * pow(1.34, guns[i] - 1)
@@ -244,6 +245,7 @@ func row(r: int) -> Row:
 		var c := 5 + floori(hashf(r, 3, seed_ + 9) * 24)
 		q.t[c] = 5
 		q.h[c] = 16 * tf
+	q.m = q.h.duplicate()
 	if r < cut_r:
 		q.t.fill(0)
 	rows[r] = q
@@ -287,7 +289,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	stat("rock")
 	if t == 2:
 		stat("gold")
-	var v: float = [0, 1, 7, 2, 3, 6][t] * mult(r) * b * (2 if over else 1) * (pow(1.6, n("gold")) * (1 + 0.5 * pc(3, 2)) if t == 2 else 1.0) * gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x()
+	var v: float = [0, 1, 7, 2, 3, 6][t] * mult(r) * b * (2 if over else 1) * (pow(1.6, n("gold")) * (1 + 0.5 * pc(3, 2)) if t == 2 else 1.0) * gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x() * (1.0 + 0.05 * n("riches"))
 	var x := cx(c)
 	var y := cy(r)
 	var hu: float = Data.LAYERS[posmod(floori(float(r) / Data.LAY), 5)][1]
@@ -391,6 +393,26 @@ func cast(sx: float, sy: float, ux: float, uy: float, o: float) -> Dictionary:
 			return {"x": X, "y": Y, "c": at.x, "r": at.y, "ux": ux, "uy": uy, "o": o}
 		s += 4
 	return {"x": sx + ux * 420, "y": sy + uy * 420, "ux": ux, "uy": uy, "o": o}
+
+func aim_rock(e: Dictionary, o := 0.0) -> Dictionary:
+	if e.has("c"):
+		return e
+	var best := Vector2.ZERO
+	var bd := 1e18
+	for y in range(maxi(0, floori((ship.y + 20) / CS)), front + 30):
+		if pow(maxf(0, cy(y) - ship.y), 2) > bd:
+			break
+		var t := row(y).t
+		for c in C:
+			if t[c]:
+				var d := Vector2(cx(c) - ship.x, cy(y) - ship.y).length_squared()
+				if d < bd:
+					bd = d
+					best = Vector2(cx(c), cy(y))
+	if bd == 1e18:
+		return e
+	var u := (best - Vector2(ship.x, ship.y)).normalized()
+	return cast(ship.x, ship.y, u.x, u.y, o)
 
 func meet(e: Dictionary, o: float) -> Dictionary:
 	var x: float = e.x - e.uy * o * 0.3
@@ -513,7 +535,7 @@ func fire(x: float, y: float) -> void:
 	chain = 0
 	if held == null:
 		want = clampf(x, 24, 276)
-	var h := ray(x, y)
+	var h := aim_rock(ray(x, y))
 	turn(h.ux, h.uy, 0.6, 0.8)
 	look = {"x": x, "y": y, "t": 150}
 	_play(520, 0.14, 0.06, "sine", 300)
@@ -594,7 +616,7 @@ func fan(k: int) -> Array:
 	var out := []
 	for i in k:
 		var o := -lane(i, k)
-		out.append(cast(ship.x - clampf(o, -1, 1) * 4, ship.y, cos(ang[i]), sin(ang[i]), o))
+		out.append(aim_rock(cast(ship.x - clampf(o, -1, 1) * 4, ship.y, cos(ang[i]), sin(ang[i]), o), o))
 	return out
 
 func bore() -> void:
@@ -625,7 +647,7 @@ func bore() -> void:
 		want = 150 + (tx - 150) * 0.7
 	var k := lances()
 	var ends := fan(k) if k > 1 and at == null else []
-	var h: Dictionary = ends[floori(tick / 45.0) % k] if ends.size() else ray(tx, ty)
+	var h: Dictionary = ends[floori(tick / 45.0) % k] if ends.size() else aim_rock(ray(tx, ty))
 	if ends.size():
 		want = 150
 	if at != null and not h.has("c"):
@@ -724,7 +746,11 @@ func unpack() -> void:
 		txt.append({"x": x, "y": ship.y + 100, "l": 110, "s": "Crate: +%d bolts" % p, "c": Color("ffe3b0"), "big": false})
 
 func pool() -> Array:
-	return Data.DECK.filter(func(d): return n(d[0]) < d[2])
+	var left := Data.DECK.filter(func(d): return n(d[0]) < d[2])
+	return left if left.size() else Data.REPEAT.duplicate()
+
+func cache_bolts() -> int:
+	return 10 + front / 50
 
 func deal() -> void:
 	xp -= need()
@@ -749,7 +775,7 @@ func deal() -> void:
 		o.append(p.pop_at(i))
 	var best := -1e9
 	for d in o:
-		var s: float = (10 if prio()[2].has(d[0]) else 0) + (6 if d[0] == "gold" else (3 if Data.DPS.has(d[0]) else 0)) + d[3] * 0.5 - n(d[0]) * 0.4 + r_() * 0.3
+		var s: float = (10 if prio()[2].has(d[0]) else 0) + (6 if d[0] in ["gold", "riches"] else (3 if d[0] == "power" or Data.DPS.has(d[0]) else 0)) + d[3] * 0.5 - n(d[0]) * 0.4 + r_() * 0.3
 		if s > best:
 			best = s
 			fav = d[0]
@@ -766,6 +792,8 @@ func deal() -> void:
 func choose(k: String) -> void:
 	stat("card")
 	have[k] = n(k) + 1
+	if k == "cache":
+		gear.parts += cache_bolts()
 	lvl += 1
 	picking = false
 	_play(pit(16), 0.4, 0.12)

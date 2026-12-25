@@ -817,7 +817,9 @@ func show_tree() -> void:
 			need = "Learn " + " or ".join(ups.map(func(u): return tree[u].n))
 		gd.add_child(lbl(need + " first.", 14, INK, 400, 0, true))
 	elif Meta.value(tv, l) != "":
-		var nx := hbox(14)
+		var nx := HFlowContainer.new()
+		nx.add_theme_constant_override("h_separation", 14)
+		nx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nx.add_child(lbl("Now " + Meta.value(tv, l), 14))
 		if not maxed:
 			nx.add_child(lbl("Next " + Meta.value(tv, l + 1), 14, GREEN, 600))
@@ -1167,7 +1169,7 @@ func show_pick(options: Array) -> void:
 		var have := sim.n(key)
 		var last := lbl("Have %d" % have if have else Data.RAR[d[3]][0], 13, col, 400, HORIZONTAL_ALIGNMENT_CENTER)
 		last.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
-		add(inner, [center(icon(data.deck[key], col, 52, 3.4)), lbl(d[1], 15, INK, 600, HORIZONTAL_ALIGNMENT_CENTER, true), lbl(Data.perk_text(key, have, sim), 13, Color("e6dad2"), 500, HORIZONTAL_ALIGNMENT_CENTER, true), last])
+		add(inner, [center(icon(data.deck[{"power": "big", "riches": "gold", "cache": "over"}.get(key, key)], col, 52, 3.4)), lbl(d[1], 15, INK, 600, HORIZONTAL_ALIGNMENT_CENTER, true), lbl(Data.perk_text(key, have, sim), 13, Color("e6dad2"), 500, HORIZONTAL_ALIGNMENT_CENTER, true), last])
 		var b := button(box(Color("1c1219").lerp(col, 0.26), 18, col, 3), func(): m.tap_perk(key))
 		b.custom_minimum_size.y = 230  # room for a two-line name over a four-line description
 		if key == sim.fav and sim.gear.pick:

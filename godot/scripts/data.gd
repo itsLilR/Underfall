@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.18.1"
-const NEWS := ["Perk card text no longer gets cut off", "The top buttons are centred"]
+const VER := "0.18.2"
+const NEWS := ["New repeatable perks after all others are maxed", "Damaged rock changes colour", "Lasers no longer fire into empty space", "The Skills screen no longer runs off the side"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -51,6 +51,8 @@ const DECK := [
 	["shell", "Cluster shells", 3, 1], ["big", "Heavy shells", 3, 0], ["drone", "Extra drone", 5, 1], ["vol", "Volatile rock", 3, 2],
 	["gold", "Golden touch", 5, 0], ["grind", "Wide beam", 3, 0], ["over", "Long overdrive", 3, 0],
 ]
+## offered only when every perk above is maxed; no limit
+const REPEAT := [["power", "Overcharge", 9999, 0], ["riches", "Rich veins", 9999, 0], ["cache", "Bolt cache", 9999, 0]]
 
 const SLOT_COLOURS := [
 	["c4bbaa", "ff7a5a", "9fc7ff", "ffd35c"], ["e0784e", "7d9cf0", "f0a04b", "8fc46a"],
@@ -94,5 +96,8 @@ static func perk_text(k: String, l: int, sim) -> String:
 		"vol": return "Chance broken rock explodes: %.1f%% → %.1f%%" % [l * 1.2, l * 1.2 + 1.2]
 		"gold": return "Gold nugget value: +%d%% → +%d%%" % [roundi((pow(1.6, l) - 1) * 100), roundi((pow(1.6, l + 1) - 1) * 100)]
 		"grind": return "Beam width: +%d%% → +%d%%" % [l * 30, l * 30 + 30]
+		"power": return "All damage: +%d%% → +%d%%" % [l * 3, l * 3 + 3]
+		"riches": return "Gold earned: +%d%% → +%d%%" % [l * 5, l * 5 + 5]
+		"cache": return "+%d bolts now" % sim.cache_bolts()
 		"over": return "Overdrive: %d s → %d s" % [7 + 3 * (l + sim.pc(2, 3)), 10 + 3 * (l + sim.pc(2, 3))]
 	return ""

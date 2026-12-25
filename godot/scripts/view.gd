@@ -153,6 +153,9 @@ func _rock() -> void:
 				if q.k[cc]:
 					l += 0.12
 			var col := Sim.hsl(hue[i] + nz * 22 - 11, 0.52, minf(0.93, l))
+			if q != null and q.t[cc] and q.h[cc] < q.m[cc]:
+				# damaged rock turns purple, more so the closer it is to breaking
+				col = col.lerp(Color("8a3a9a"), 0.12 + 0.45 * clampf(1.0 - q.h[cc] / q.m[cc], 0.0, 1.0))
 			var p := (j + 1) * tw + i + 1
 			var solid_f := T[p] * 0.62 + (T[p - 1] + T[p + 1] + T[p - tw] + T[p + tw]) * 0.095
 			var o := k * 4

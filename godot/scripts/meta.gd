@@ -141,7 +141,7 @@ static func goal(k: String, t: int) -> float:
 		"lvl": return nice(100, t)
 		"days": return [2, 3, 5, 7, 10, 14, 21, 30][t] if t < 8 else 30 + 15 * (t - 7)
 		"dives": return [1, 3, 5][t] if t < 3 else nice(10, t - 3)
-		"set": return 16
+		"set": return Data.PIECES * 4
 		"big": return 1500
 		"gun": return 60
 		"hand": return 25
@@ -179,7 +179,7 @@ static func progress(s: Sim, k: String) -> float:
 		"set":
 			var n := 0
 			for i in 4:
-				for p in 4:
+				for p in Data.PIECES:
 					if s.has_piece(i, p):
 						n += 1
 			return n

@@ -288,7 +288,7 @@ func _piece(slot: int, k: int) -> void:
 	if int(z[2]) > int(worn[2]) and open == 0:
 		ui.tell("New %s piece, %s" % [ui.data.slots[slot].n.to_lower(), str(Data.RAR[int(z[2])][0]).to_lower()], z[0], z[1], Color(z[3]), z[4] if z.size() > 4 else ui.data.slots[slot].i, "Use it", 8.0, func():
 			sim.gear.eq[slot] = k
-			sim.fresh.erase(slot * 4 + k)
+			sim.fresh.erase(slot * 8 + k)
 			ping(12, 0.35, 0.08, true)
 			store())
 	else:

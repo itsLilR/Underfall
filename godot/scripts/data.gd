@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.19.6"
-const NEWS := ["Each dive that reaches full boost moves the hard rock 150 m deeper"]
+const VER := "0.19.7"
+const NEWS := ["Four new gear pieces: Shell bit, Blast hull, Hive core and Bolt engine", "Find them in crates"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -54,9 +54,10 @@ const DECK := [
 ## offered only when every perk above is maxed; no limit
 const REPEAT := [["power", "Overcharge", 9999, 0], ["riches", "Rich veins", 9999, 0], ["cache", "Bolt cache", 9999, 0]]
 
+const PIECES := 5  # per gear slot
 const SLOT_COLOURS := [
-	["c4bbaa", "ff7a5a", "9fc7ff", "ffd35c"], ["e0784e", "7d9cf0", "f0a04b", "8fc46a"],
-	["ffb84d", "8ff5ff", "c9a2ff", "9be8a0"], ["c4bbaa", "ff9a7a", "ffd35c", "b98aff"],
+	["c4bbaa", "ff7a5a", "9fc7ff", "ffd35c", "ff8fb0"], ["e0784e", "7d9cf0", "f0a04b", "8fc46a", "ff6b6b"],
+	["ffb84d", "8ff5ff", "c9a2ff", "9be8a0", "c8f07a"], ["c4bbaa", "ff9a7a", "ffd35c", "b98aff", "7fe0c8"],
 ]
 
 static func fmt(n: float) -> String:

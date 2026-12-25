@@ -208,7 +208,7 @@ func lances(t := -1) -> int:
 	return (2 * t if t else 1) + pc(0, 3)
 
 func drones() -> int:
-	return 2 + n("drone") + bay()
+	return 2 + n("drone") + bay() + pc(2, 4)
 
 func upt() -> float:
 	return UPT / (1.0 + 0.15 * sk("a3"))
@@ -526,7 +526,7 @@ func ledge(a: int, b: int, lo := 0, hi := C) -> Vector2i:
 	return Vector2i(-1, -1)
 
 func lob(h: Dictionary, auto := false) -> void:
-	var m := 3 + n("shell") * 2
+	var m := 3 + n("shell") * 2 + pc(0, 4) * 2
 	var high := ledge(floori(cam / CS) + 4, front - 2) if auto else Vector2i(-1, -1)
 	var mx: float = cx(high.x) if high.x >= 0 else h.x
 	for i in m:
@@ -734,15 +734,15 @@ func unpack() -> void:
 	stat("crate")
 	var left := []
 	for i in 4:
-		for k in 4:
+		for k in Data.PIECES:
 			if not has_piece(i, k):
 				left.append(Vector2i(i, k))
 	_play(pit(10), 0.4, 0.07, "sine")
 	var x := clampf(ship.x, 80, 220)
-	if left.size() and (left.size() == 12 or r_() < 0.4):
+	if left.size() and (left.size() == (Data.PIECES - 1) * 4 or r_() < 0.4):
 		var p: Vector2i = left[int(r_() * left.size())]
 		gear.own[p.x] = int(gear.own[p.x]) | (1 << p.y)
-		fresh[p.x * 4 + p.y] = true
+		fresh[p.x * 8 + p.y] = true
 		new_piece = true
 		piece_found.emit(p.x, p.y)
 	else:
@@ -829,7 +829,7 @@ func gain() -> float:
 	return earned
 
 func scrap() -> int:
-	return front / 2
+	return int(front / 2 * (1.0 + 0.25 * pc(3, 4)))
 
 func end_dive() -> void:
 	if front >= 50:
@@ -1083,10 +1083,11 @@ func _projectiles() -> void:
 			continue
 		by = b.s if b.s else 2
 		var p: float = b.p * Data.BAL[by]
-		area(b.c, b.r, b.d, p)
-		area(b.c, b.r, b.d * SHOCK, p * 0.35)
+		var d: float = b.d * (1.0 + 0.25 * pc(1, 4))
+		area(b.c, b.r, d, p)
+		area(b.c, b.r, d * SHOCK, p * 0.35)
 		by = 0
-		rings.append({"x": cx(b.c), "y": cy(b.r), "r": 5.0, "m": b.d * CS * SHOCK, "c": Color8(255, 190, 130), "f": true})
+		rings.append({"x": cx(b.c), "y": cy(b.r), "r": 5.0, "m": d * CS * SHOCK, "c": Color8(255, 190, 130), "f": true})
 		shake = maxf(shake, 9 if b.d > 4 else 5)
 		_play(130, 0.34, 0.14, "sine", 55)
 		for i in 8:

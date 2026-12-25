@@ -546,13 +546,13 @@ func show_gear() -> void:
 		grow(go("Upgrade all", "+%d level%s, %s" % [al.n, "s" if al.n > 1 else "", Meta.bolts(al.sum)] if al.n else "not enough bolts", func(): _upgrade_all(), al.n > 0, false, 52))])
 	v.add_child(two)
 	var found := 0
-	for k in 4:
+	for k in Data.PIECES:
 		if sim.has_piece(sel, k):
 			found += 1
-	v.add_child(lbl("%s pieces: %d of 4 found. Tap one to use it." % [q.n, found], 13, SOFT, 400, 0, true))
+	v.add_child(lbl("%s pieces: %d of %d found. Tap one to use it." % [q.n, found, Data.PIECES], 13, SOFT, 400, 0, true))
 
-	var its := hbox(6)
-	var order := [0, 1, 2, 3]
+	var its := hbox(4)
+	var order := range(Data.PIECES)
 	order.sort_custom(func(a, b): return a < b if int(q.it[a][2]) == int(q.it[b][2]) else int(q.it[a][2]) < int(q.it[b][2]))
 	for k in order:
 		its.add_child(grow(_piece(q, k)))
@@ -627,21 +627,21 @@ func _piece(q: Dictionary, k: int) -> Control:
 	var ic: TextureRect = icon(z[4] if z.size() > 4 else q.i, c, 30)
 	if not own:
 		ic.modulate.a = 0.4
-	var state := "In use" if used else ("New" if sim.fresh.has(sel * 4 + k) else ("" if own else "To find"))
+	var state := "In use" if used else ("New" if sim.fresh.has(sel * 8 + k) else ("" if own else "To find"))
 	add(inner, [center(ic), lbl(z[0], 13, INK if own else SOFT, 500, HORIZONTAL_ALIGNMENT_CENTER, true), lbl(state, 13, c if own else SOFT, 600 if own else 400, HORIZONTAL_ALIGNMENT_CENTER)])
 	var border: Color = c if used else (Color("56434f") if not own and view_k == k else Color(0, 0, 0, 0))
 	var b := button(box(Color("1c1219").lerp(c, 0.16) if own else Color("251a22"), 12, border, 2), func():
 		view_k = k
 		if sim.has_piece(sel, k):
-			sim.fresh.erase(sel * 4 + k)
+			sim.fresh.erase(sel * 8 + k)
 			sim.gear.eq[sel] = k
 			m.ping(8, 0.3, 0.07)
 			m.store()
-		show_gear(), inner, Vector4(3, 7, 3, 6))
-	b.custom_minimum_size.y = 94
+		show_gear(), inner, Vector4(1, 7, 1, 6))
+	b.custom_minimum_size.y = 108  # two lines of name
 	b.clip_contents = true
 	var bar := panel(box(Data.RAR[int(z[2])][1], 2))
-	b.add_child(at(bar, 8, 1, 62, 3))
+	b.add_child(at(bar, 8, 1, 48, 3))
 	return b
 
 func _upgrade() -> void:

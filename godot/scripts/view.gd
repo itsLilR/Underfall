@@ -542,6 +542,12 @@ func _top(ci: CanvasItem) -> void:
 				ci.draw_line(aim + d * 6.0, aim + d * 14.0, Color.WHITE, 1.5)
 
 func _floating(ci: CanvasItem) -> void:
+	for t in sim.hits:  # damage numbers off the creature: they pop, then fade
+		var size := (22 if t.big else 13) + maxi(0, t.l - 36) / 2
+		var a: float = minf(1, t.l / 14.0)
+		var at := Vector2(t.x - 150, t.y)
+		ci.draw_string_outline(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, 4, Color(0.08, 0.05, 0.08, a * 0.85))
+		ci.draw_string(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, Color(t.c, a))
 	for t in sim.txt:
 		var size := 18 if t.big else 13
 		var col: Color = t.c

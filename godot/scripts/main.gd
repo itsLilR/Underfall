@@ -46,6 +46,8 @@ func _ready() -> void:
 	sim.sound.connect(sfx.ping)
 	sim.gold_ting.connect(func(f): if open == 0: sfx.ting(f))
 	sim.dealt.connect(_deal)
+	sfx.stream(sim.pit(11), 0.3, 0.1, "triangle", 0.0)  # the perk pop-up sounds, made ahead
+	sfx.stream(sim.pit(16), 0.4, 0.12, "triangle", 0.0)
 	sim.piece_found.connect(_piece)
 	_check()
 	ui.paint_nav()
@@ -264,9 +266,10 @@ func set_paused(v: bool) -> void:
 	paused = v
 	ui.paint_pause()
 
+const SPEEDS := [1.0, 1.5, 2.0]
+
 func toggle_speed() -> void:
-	var top := 3.0 if sim.sk("deep") >= 5 else 2.0
-	sim.speed = sim.speed + 1 if sim.speed < top else 1.0
+	sim.speed = SPEEDS[(SPEEDS.find(sim.speed) + 1) % SPEEDS.size()]
 	ui.paint_speed()
 
 # ---- awards and crates ----
@@ -331,6 +334,9 @@ func _deal(options: Array) -> void:
 	if open == 10:
 		close()
 	ui.show_pick(options)
+	pop_left = 60
+	pop_worst = 0
+	pop_at = Time.get_ticks_usec()
 
 func tap_perk(k: String) -> void:
 	if shown_ms > 450:  # so a tapping spree can't pick a card by accident
@@ -365,7 +371,23 @@ func restart() -> void:
 	get_tree().quit()
 
 # ---- loop ----
+var pop_left := 0    # frames still to be timed after a perk pop-up opens
+var pop_worst := 0   # the slowest of them, in milliseconds
+var pop_at := 0      # when the last one ended
+var usual_ms := 16.0 # a frame in ordinary play
+
+func _time_frames(delta: float) -> void:
+	if pop_left > 0:
+		var now := Time.get_ticks_usec()
+		pop_worst = maxi(pop_worst, roundi((now - pop_at) / 1000.0))
+		pop_at = now
+		pop_left -= 1
+		ui.pick_timing(pop_worst, roundi(usual_ms))
+	elif not sim.picking:
+		usual_ms = lerpf(usual_ms, delta * 1000.0, 0.02)
+
 func _process(delta: float) -> void:
+	_time_frames(delta)
 	if open == 11:
 		_warp(delta)
 		return

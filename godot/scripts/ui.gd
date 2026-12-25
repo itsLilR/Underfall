@@ -291,7 +291,7 @@ func _pause_page(v: bool) -> void:
 
 func paint_speed() -> void:
 	var v: bool = sim.speed > 1
-	x2_l.text = "×%d" % int(sim.speed)
+	x2_l.text = "×1.5" if sim.speed == 1.5 else "×%d" % int(sim.speed)
 	x2_l.add_theme_color_override("font_color", DARK if v else INK)
 	restyle(x2, box(GOLD if v else Color("1c1219d0")))
 
@@ -903,8 +903,6 @@ func show_tree() -> void:
 		nx.add_child(lbl("Now " + Meta.value(tv, l), 14))
 		if not maxed:
 			nx.add_child(lbl("Next " + Meta.value(tv, l + 1), 14, GREEN, 600))
-		if tv == "deep":
-			nx.add_child(lbl("x3 speed unlocked" if l >= 5 else ("and x3 speed" if l == 4 else "x3 speed at level 5"), 14, GREEN if l == 4 else GOLD, 600))
 		gd.add_child(nx)
 	v.add_child(gd)
 
@@ -1341,6 +1339,8 @@ func show_update() -> void:
 	v.add_child(go("Later", "", func(): m.later(), up.app_status != "down", true))
 
 # ---- perk choice ----
+var pick_time: Label = null
+
 func show_pick(options: Array) -> void:
 	hide_pick()
 	pick = panel(box(Color("0b060bcc"), 0))
@@ -1377,6 +1377,12 @@ func show_pick(options: Array) -> void:
 	v.add_child(row)
 	if sim.gear.pick:
 		v.add_child(lbl("Auto pick: %s. Tap another perk to change it." % sim.prio()[0], 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	pick_time = lbl(" ", 12, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(pick_time)
+
+func pick_timing(worst: int, usual: int) -> void:
+	if pick and pick_time:
+		pick_time.text = "Lag check: slowest frame %d ms, usual %d ms" % [worst, usual]
 
 func pick_progress(p: float) -> void:
 	if pick_fill:

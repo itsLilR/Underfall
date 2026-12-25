@@ -158,6 +158,10 @@ var shells: Array = []
 var booms: Array = []
 var rings: Array = []
 var txt: Array = []
+const HIT_COL := ["ffb057", "8ff5ff", "ff7a55", "c9f27b", "ff5a7a", "c9a2ff"]  # as on the damage screen
+var hits: Array = []  # damage numbers coming off the creature
+var hurt := PackedFloat64Array([0, 0, 0, 0, 0, 0])  # damage not yet shown, by kind
+var hit_n := 0
 var spark: Array = []
 var gt := {"v": 0.0, "x": 0.0, "y": 0.0}
 
@@ -293,7 +297,7 @@ func row(r: int) -> Row:
 			else:
 				t = 2 if noise(c * 0.15 + r * 0.12 + 30, r * 0.16 - c * 0.11, seed_ + 7) * 0.8 + noise(c * 0.4, r * 0.4, seed_ + 8) * 0.2 > 0.7 else 1
 		q.t[c] = t
-		q.h[c] = [0, 10, 19, 4, 8][t] * tf  # red gems (3) are soft, to burst ahead of the drill
+		q.h[c] = [0, 10, 19, 3.6, 8][t] * tf  # red gems (3) are soft, to burst ahead of the drill
 	if posmod(r, 60) == 35 and r > cr:
 		var c := 5 + floori(hashf(r, 3, seed_ + 9) * 24)
 		q.t[c] = 5
@@ -483,6 +487,7 @@ func _boss_tick() -> void:
 		boss_pow = frenzy > 0
 		boss_cap = false
 		boss_stray = 0.0
+		hurt.fill(0)
 		fight_s = 0.0
 		# what the next warp hands back if this is the deepest boss the dive meets
 		if r0 > int(gear.boss.get("r0", 0)):
@@ -502,6 +507,8 @@ func _boss_tick() -> void:
 		for j in 3:
 			spark.append({"x": mid.x, "y": mid.y, "a": r_() * 3 - 1.5, "b": -r_() * 2.2, "l": 14 + r_() * 10, "c": Color("a5ecff")})
 		_boss_hurt(full * BOSS_ARC / BOSS_LONG * every / 60.0, 1)
+	if tick % int(12 * speed) == 0:
+		_show_hits()
 	if boss_hp <= 0:
 		_boss_break(boss_at)
 
@@ -514,6 +521,26 @@ func _boss_hurt(amount: float, kind: int) -> void:
 	amount = clampf(amount, 0.0, maxf(0.0, boss_hp))
 	boss_hp -= amount
 	tally[kind] += amount
+	hurt[kind] += amount
+
+## where numbers appear around the creature, in turn, so they do not pile up or cover its name
+const HIT_AT := [Vector2(-50, 4), Vector2(50, 4), Vector2(-30, 26), Vector2(30, 26), Vector2(-64, 24), Vector2(64, 24), Vector2(0, 40)]
+
+func _hit_text(amount: float, col: Color, big := false) -> void:
+	if quiet or amount < 0.5:
+		return
+	var off: Vector2 = Vector2(0, 46) if big else HIT_AT[hit_n % HIT_AT.size()]
+	hit_n += 1
+	var at := boss_spot() + off
+	if at.x < 28 or at.x > 272:  # by a wall: below the creature instead
+		at = Vector2(boss_spot().x - signf(off.x) * 24, at.y + 24)
+	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 34, "s": Data.fmt(amount), "c": col, "big": big})
+
+## hits are grouped into short bursts, so fast lasers do not flood the screen
+func _show_hits() -> void:
+	for k in 6:
+		_hit_text(hurt[k], Color(HIT_COL[k]))
+		hurt[k] = 0.0
 
 ## a blast or a falling chunk that reaches it: capped, or a collapse would end the fight at once
 func _boss_stray(kind: int) -> void:
@@ -533,6 +560,7 @@ func boss_limit() -> int:
 	return maxi(0, int(best * BOSS_GRACE) - boss_t)
 
 func _boss_break(r0: int) -> void:
+	_show_hits()  # the last blow
 	boss_hot = false
 	var at := boss_spot()  # read before the fight is put away
 	var won := boss_limit() > 0
@@ -623,14 +651,17 @@ func use_cap() -> void:
 				var mid := boss_spot()
 				boss_hp -= boss_max(boss_at) * 0.2
 				tally[4] += boss_max(boss_at) * 0.2
+				_hit_text(boss_max(boss_at) * 0.2, Color("ffd34d"), true)
 				rings.append({"x": mid.x, "y": mid.y, "r": 8.0, "m": 90.0, "c": Color8(255, 190, 130), "f": true})
 				shake = 12
 				_play(130, 0.34, 0.14, "sine", 55)
 			else:
-				var at := cell(glide.x, glide.y)
+				var x := clampf(glide.x, 4, 296)
+				var at := cell(x, glide.y)
 				if not solid(at.x, at.y):
-					at.y = top_at(glide.x)
-				booms.append({"c": at.x, "r": at.y, "d": 7.0, "p": tough(at.y) * 3, "w": 1, "s": 4})
+					at.y = top_at(x)
+				# breaks everything inside, however hard the rock
+				booms.append({"c": at.x, "r": at.y, "d": 7.0, "p": INF, "w": 1, "s": 4, "crater": true})
 		3: stop = STOP
 	banner = 90
 	banner_text = Data.POWERS[k][0]
@@ -792,7 +823,7 @@ func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vecto
 					continue
 				var q := row(r + v)
 				var t: int = q.t[c + u]
-				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < [0, 10, 19, 4, 8, 16, 10][t] * tough(r + v) * 0.99 else 0)
+				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < [0, 10, 19, 3.6, 8, 16, 10][t] * tough(r + v) * 0.99 else 0)
 				if s < bs:
 					bs = s
 					best = Vector2i(c + u, r + v)
@@ -1309,6 +1340,8 @@ func end_dive() -> void:
 	booms = []
 	rings = []
 	txt = []
+	hits = []
+	hurt.fill(0)
 	spark = []
 	orbs = []
 	gifts = []
@@ -1674,6 +1707,13 @@ func _effects() -> void:
 		if t.l > 0:
 			keep.append(t)
 	txt = keep
+	keep = []
+	for t in hits:
+		t.y -= 0.6
+		t.l -= 1
+		if t.l > 0:
+			keep.append(t)
+	hits = keep
 
 # ---- saving, in the same shape as the HTML version ----
 func to_save() -> Dictionary:
@@ -1716,7 +1756,7 @@ func _unpack_rock(saved: Array) -> void:
 			if t == 6:
 				t = 0  # the slab a boss had before 2.4.1
 			if t and (q.t[c] != t or q.m[c] <= 0):
-				q.m[c] = [0, 10, 19, 4, 8, 16, 10][t] * tough(r)  # rock that fell here
+				q.m[c] = [0, 10, 19, 3.6, 8, 16, 10][t] * tough(r)  # rock that fell here
 			q.t[c] = t
 			q.h[c] = q.m[c] * b[c * 2 + 1] / 255.0 if t else 0.0
 

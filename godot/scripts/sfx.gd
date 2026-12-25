@@ -26,17 +26,21 @@ func ping(f: float, d: float, v: float, wave: String, end: float) -> void:
 	var now := Time.get_ticks_msec()
 	if not on or now - last_ms < 18:
 		return
+	last_ms = now
+	var p := players[next]
+	next = (next + 1) % players.size()
+	p.stream = stream(f, d, v, wave, end)
+	p.play()
+
+## the tone for these settings, made once and kept
+func stream(f: float, d: float, v: float, wave: String, end: float) -> AudioStreamWAV:
 	if f > 300:
 		f *= 0.63
 		end *= 0.63
-	last_ms = now
 	var key := "%d %.2f %.3f %s %d" % [int(f), d, v, wave, int(end)]
 	if not cache.has(key):
 		cache[key] = _tone(f, d, v * 0.7, wave, end)
-	var p := players[next]
-	next = (next + 1) % players.size()
-	p.stream = cache[key]
-	p.play()
+	return cache[key]
 
 func _tone(f: float, d: float, v: float, wave: String, end: float) -> AudioStreamWAV:
 	var n := int(d * RATE)

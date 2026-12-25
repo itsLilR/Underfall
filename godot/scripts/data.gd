@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.7.2"
-const NEWS := ["The dive boost no longer stalls after you reopen the game"]
+const VER := "2.7.3"
+const NEWS := ["Damage numbers on bosses", "Big bang now blows a real hole", "Speed is ×1, ×1.5 or ×2; red gems are softer"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -60,7 +60,7 @@ const OX := -3.0
 const POWERS := [
 	["Frenzy", "All damage x2", Color("ff6a4d"), ["....##...", "...##....", "..##.....", ".#####...", "...##....", "..##.....", "..#......", ".#.......", "........."]],
 	["Drone swarm", "4 extra drones", Color("9fd04f"), [".........", "##.....##", ".#.....#.", "..#####..", "..#.#.#..", "..#####..", "...#.#...", ".........", "........."]],
-	["Big bang", "Boom", Color("ffb84d"), ["....#....", ".#..#..#.", "..#.#.#..", "...###...", "####.####", "...###...", "..#.#.#..", ".#..#..#.", "....#...."]],
+	["Big bang", "Blows a hole where you aim", Color("ffb84d"), ["....#....", ".#..#..#.", "..#.#.#..", "...###...", "####.####", "...###...", "..#.#.#..", ".#..#..#.", "....#...."]],
 	["Time stop", "Boss clock frozen", Color("8ff5ff"), [".#######.", "..#...#..", "..#...#..", "...###...", "....#....", "...#.#...", "..#.#.#..", "..#####..", ".#######."]],
 ]
 

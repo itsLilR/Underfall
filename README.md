@@ -19,14 +19,14 @@
 | 🪨 | **Endless digging** | The ship digs by itself; tap to fire harder, hold the wide on-screen joystick to swing the beam and let go to let it sweep by itself, or drag your finger anywhere else to aim |
 | ⚡ | **Four weapons** | Laser, arc lightning, mortars and drones |
 | 🎴 | **Perks** | Collect XP and pick one of three, for this dive |
-| 🟣 | **Bosses** | A moving creature every 500 m: crystal crab, ember worm, stone eye. Every weapon attacks it, and your laser stops on it. Keep the laser on any part of it to kill it in about 30 seconds; with no aiming it takes up to 60. Breaking a new one pays skill points and bolts; a repeat pays bolts. Beat your best time (plus 10%) to double the bolts |
-| 💠 | **Power-ups** | A capsule floats down every 60 to 90 seconds of digging, and once in each boss fight. Tap it for Frenzy (double damage), Drone swarm (4 extra drones), Big bang (a large blast where you aim) or Time stop (holds the boss clock). Auto play takes it for you after 5 seconds. A fight helped by a power-up does not set a new best time |
+| 🟣 | **Bosses** | A moving creature every 500 m: crystal crab, ember worm, stone eye. Every weapon attacks it, your laser stops on it, and damage numbers pop off as you hit it. Keep the laser on any part of it to kill it in about 30 seconds; with no aiming it takes up to 60. Breaking a new one pays skill points and bolts; a repeat pays bolts. Beat your best time (plus 10%) to double the bolts |
+| 💠 | **Power-ups** | A capsule floats down every 60 to 90 seconds of digging, and once in each boss fight. Tap it for Frenzy (double damage), Drone swarm (4 extra drones), Big bang (blows a hole where you aim, however hard the rock; a fifth of a boss's health) or Time stop (holds the boss clock). Auto play takes it for you after 5 seconds. A fight helped by a power-up does not set a new best time |
 | 🌳 | **Skill tree** | Points from depth, kept for good. A skill opens once everything linked above it is learned. Unlearn one level at a time, or reset the lot, for free. The tree scrolls |
 | 🛡️ | **Gear** | Drill, hull, core and engine pieces, five of each to find, levelled with bolts |
 | 🔁 | **Dives** | End one for bolts and a permanent boost, which is largest once digging slows to 10 m a minute, averaged over 3 minutes (kept when you close the game). Reaching that also moves the hard rock 150 m deeper |
 | ⏩ | **Warp** | A new dive warps to the last boss rock you reached, with the upgrades you had then. The skipped depth pays out once you drill 250 m past it |
 | 📋 | **Dive summary** | Depth, rocks, bolts and boost after each dive, next to the last one |
-| ⏯️ | **Pause and speed** | Pause screen, ×2 speed, and ×3 once Deep core is level 5 |
+| ⏯️ | **Pause and speed** | Pause screen, and speed at ×1, ×1.5 or ×2 |
 | 🏆 | **Achievements** | Endless tiers that pay bolts or skill points, including full-boost dives, Deep core and gear levels |
 | 🌙 | **Away rewards** | Gold, bolts and XP while the game is closed |
 | 🔄 | **Updates itself** | New versions arrive inside the app, signature checked |

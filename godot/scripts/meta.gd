@@ -16,7 +16,7 @@ static func cost(k: String, l: int) -> int:
 
 static func opened(s: Sim, k: String) -> bool:
 	var up: Array = Data.TREE[k].up
-	return up.is_empty() or up.any(func(u): return s.sk(u) > 0)
+	return s.sk(k) > 0 or up.all(func(u): return s.sk(u) > 0)
 
 static func can_learn(s: Sim, k: String) -> bool:
 	return k != "root" and opened(s, k) and s.sk(k) < Data.TREE[k].m and int(s.gear.sp) >= cost(k, s.sk(k))
@@ -54,7 +54,7 @@ static func learn_all(s: Sim) -> Dictionary:
 		var can := []
 		var new_ := []
 		for k in Data.TREE:
-			if k != "root" and of.call(k) < Data.TREE[k].m and Data.TREE[k].up.any(func(u): return of.call(u) > 0):
+			if k != "root" and of.call(k) < Data.TREE[k].m and (of.call(k) > 0 or Data.TREE[k].up.all(func(u): return of.call(u) > 0)):
 				can.append(k)
 				if of.call(k) == 0:
 					new_.append(k)

@@ -105,6 +105,8 @@ func _notification(what: int) -> void:
 			later()
 		elif open == 10 or open in [2, 4, 5, 6]:
 			close()
+		elif open == 0 and paused:
+			set_paused(false)
 		elif open == 0:
 			store()
 			get_tree().quit()
@@ -236,7 +238,8 @@ func set_paused(v: bool) -> void:
 	ui.paint_pause()
 
 func toggle_speed() -> void:
-	sim.speed = 1.0 if sim.speed > 1 else 2.0
+	var top := 3.0 if sim.sk("deep") >= 5 else 2.0
+	sim.speed = sim.speed + 1 if sim.speed < top else 1.0
 	ui.paint_speed()
 
 # ---- awards and crates ----
@@ -358,7 +361,7 @@ func _process(delta: float) -> void:
 	drawn += 1
 	if drawn == 120:
 		up.started()
-	if open == 0 and drawn > 60 and not sim.picking and offer() != "" and not up.was_later(offer()):
+	if open == 0 and not paused and drawn > 60 and not sim.picking and offer() != "" and not up.was_later(offer()):
 		open_screen(9)
 	if open == 0 or open == 10:
 		view.refresh()

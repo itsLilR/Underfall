@@ -219,6 +219,9 @@ func setup(main: Node) -> void:
 	_toast_build()
 	_nav()
 
+var last_l: Label
+var pause_cover: Control
+
 func _shadow(l: Label) -> Label:
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	l.add_theme_constant_override("shadow_offset_y", 1)
@@ -239,15 +242,16 @@ func _top() -> void:
 	od_fill = panel(box(Color("8ff5ff"), 3))
 	hud.add_child(at(od_fill, 16, 68, 0, 5))
 	od_l = _put(lbl("", 12, Color("bfefff"), 400, HORIZONTAL_ALIGNMENT_CENTER), 0, 75, 360, 16)
+	last_l = _put(lbl("", 12, Color("b9a9a6"), 400, HORIZONTAL_ALIGNMENT_RIGHT), 204, 92, 140, 16)
 	pz_icon = svg('<path d="M8 5v14M16 5v14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>', 24, 24, Vector2(22, 22))
 	pz = button(box(Color("1c1219d0")), func(): m.set_paused(not m.paused))
 	pz.mouse_filter = Control.MOUSE_FILTER_STOP  # or the tap would also fire the drill
-	hud.add_child(at(pz, 124, 13, 36, 44))
+	hud.add_child(at(pz, 162, 13, 36, 44))
 	pz.add_child(at(pz_icon, 7, 11, 22, 22))
 	x2_l = lbl("×1", 15, INK, 600, HORIZONTAL_ALIGNMENT_CENTER)
 	x2 = button(box(Color("1c1219d0")), func(): m.toggle_speed())
 	x2.mouse_filter = Control.MOUSE_FILTER_STOP
-	hud.add_child(at(x2, 162, 13, 36, 44))
+	hud.add_child(at(x2, 124, 13, 36, 44))
 	x2.add_child(at(x2_l, 0, 13, 36, 18))
 	db = button(box(Color("1c1219d0")), func(): m.open_screen(10))
 	db.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -260,6 +264,26 @@ func paint_pause() -> void:
 	pz_icon.texture = t.texture
 	t.free()
 	restyle(pz, box(GOLD if v else Color("1c1219d0")))
+	_pause_page(v)
+
+## the page over the dig while paused
+func _pause_page(v: bool) -> void:
+	if pause_cover:
+		remove_child(pause_cover)
+		pause_cover.queue_free()
+		pause_cover = null
+	if not v:
+		return
+	pause_cover = panel(box(Color(0.08, 0.05, 0.08, 0.78), 0))
+	pause_cover.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(pause_cover)
+	at(pause_cover, 0, 0, WD, HT)
+	var c := vbox(10)
+	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	pause_cover.add_child(at(c, 48, 0, WD - 96, HT))
+	_title(c, "Paused")
+	c.add_child(lbl("%d m, %s" % [sim.front, Data.LAYERS[sim.layer % 5][0]], 16, INK, 500, HORIZONTAL_ALIGNMENT_CENTER))
+	c.add_child(go("Resume", "", func(): m.set_paused(false), true, true))
 
 func paint_speed() -> void:
 	var v: bool = sim.speed > 1
@@ -359,6 +383,7 @@ func _dots() -> void:
 func update_hud(delta: float) -> void:
 	gold_l.text = Data.fmt(sim.ore)
 	depth_l.text = "%d m" % sim.front
+	last_l.text = "Last dive %d m" % int(sim.gear.last) if int(sim.gear.last) else ""
 	layer_l.text = Data.LAYERS[sim.layer % 5][0]
 	var full := 4.2 + (sim.n("over") + sim.pc(2, 3)) * 1.8
 	var od := clampf(sim.over / full / 100.0 if sim.over else float(sim.charge) / sim.cells_needed(), 0, 1)
@@ -819,9 +844,7 @@ func show_tree() -> void:
 	add(gd, [head, lbl(t.d, 14, INK, 400, 0, true)])
 	if not op:
 		var ups: Array = Data.TREE[tv].up
-		var need := "Learn any skill in the row above"
-		if ups.size() <= 2:
-			need = "Learn " + " or ".join(ups.map(func(u): return tree[u].n))
+		var need := "Learn " + " and ".join(ups.filter(func(u): return sim.sk(u) == 0).map(func(u): return tree[u].n))
 		gd.add_child(lbl(need + " first.", 14, INK, 400, 0, true))
 	elif Meta.value(tv, l) != "":
 		var nx := HFlowContainer.new()

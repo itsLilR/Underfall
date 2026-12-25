@@ -362,16 +362,18 @@ func _glow(ci: CanvasItem) -> void:
 		var z := Vector2(b.x, b.y)
 		var d := (z - a).normalized()
 		# the wide layers stop short so their square ends stay inside the soft glow
-		ci.draw_line(a, z - d * 11, Color8(255, 140, 80, 33), 22 * u, true)
-		ci.draw_line(a, z - d * 6, Color8(255, 180, 110, 82), 10 * u, true)
-		ci.draw_line(a, z, Color8(255, 240, 214, 217), 3.6 * u, true)
-		_soft(ci, z, 19 * u, Color8(255, 190, 120, 190))
-		_soft(ci, z, 7 * u, Color8(255, 244, 224, 235))
+		var hot: bool = sim.frenzy > 0  # Frenzy: the beams run red-hot
+		ci.draw_line(a, z - d * 11, Color8(255, 30, 20, 70) if hot else Color8(255, 140, 80, 33), 22 * u, true)
+		ci.draw_line(a, z - d * 6, Color8(255, 55, 35, 150) if hot else Color8(255, 180, 110, 82), 10 * u, true)
+		ci.draw_line(a, z, Color8(255, 170, 140, 240) if hot else Color8(255, 240, 214, 217), 3.6 * u, true)
+		_soft(ci, z, 19 * u, Color8(255, 60, 40, 220) if hot else Color8(255, 190, 120, 190))
+		_soft(ci, z, 7 * u, Color8(255, 190, 170, 240) if hot else Color8(255, 244, 224, 235))
 	for b in sim.beams:
 		var k: float = b.l / 16.0 * 0.85
 		var a := _from(b.o)
 		var z := Vector2(b.x, b.y)
-		for m in [[2.4, Color(1, 0.55, 0.27, k * 0.35)], [1.0, Color(1, 0.84, 0.59, k)], [0.4, Color(1, 1, 1, k)]]:
+		var tint := Color(1, 0.3, 0.25) if sim.frenzy else Color.WHITE
+		for m in [[2.4, Color(1, 0.55, 0.27, k * 0.35) * tint], [1.0, Color(1, 0.84, 0.59, k) * tint], [0.4, Color(1, 1, 1, k)]]:
 			var wide: float = b.w * m[0] * (0.4 + k * 0.6)
 			ci.draw_line(a, z - (z - a).normalized() * minf(wide * 0.5, 10.0), m[1], wide, true)
 		_soft(ci, z, 17, Color(1, 0.8, 0.55, k))
@@ -517,10 +519,25 @@ func _top(ci: CanvasItem) -> void:
 	var x: float = sh.x - sh.ax * sh.kick * 0.4
 	var y: float = sh.y - sh.ay * sh.kick * 0.4
 	var tex := _ship_tex(posmod(roundi(ang / TAU * 32), 32))
+	if sim.frenzy:
+		_soft(ci, Vector2(x, y), 46, Color(1, 0.16, 0.1, 0.75 + sin(sim.tick * 0.3) * 0.2))
 	ci.draw_texture_rect(tex, Rect2(roundf(x / 2) * 2 - 48, roundf(y / 2) * 2 - 48, 96, 96), false)
+	var usual: int = sim.drones() - (4 if sim.swarm else 0)
 	for i in sim.drones():
 		var at := sim.perch(i)
-		ci.draw_texture_rect(drone[((sim.tick >> 2) + i) & 1], Rect2(at.x - 7, at.y - 7, 14, 14), false)
+		var half := 7.0
+		if i >= usual:  # the swarm's drones are bigger, with a gold glow
+			half = 11.0
+			_soft(ci, at, 19, Color(1, 0.8, 0.2, 0.8))
+		ci.draw_texture_rect(drone[((sim.tick >> 2) + i) & 1], Rect2(at.x - half, at.y - half, half * 2, half * 2), false)
+	# how long Frenzy and Drone swarm have left, under the drill
+	var row_y: float = sh.y + 30
+	for e in [[sim.frenzy, Sim.FRENZY, Color("ff4a3a")], [sim.swarm, Sim.SWARM, Color("ffcc33")]]:
+		if e[0] <= 0:
+			continue
+		ci.draw_rect(Rect2(sh.x - 23, row_y - 1, 46, 6), Color(0.08, 0.05, 0.08, 0.85))
+		ci.draw_rect(Rect2(sh.x - 22, row_y, 44.0 * e[0] / e[1], 4), e[2])
+		row_y += 8
 	_capsule(ci)
 	if sim.gear.aim == "stick" and not sim.warping:  # the fixed joystick, lit while a thumb is on it
 		var held: bool = sim.stick != null
@@ -543,7 +560,7 @@ func _top(ci: CanvasItem) -> void:
 
 func _floating(ci: CanvasItem) -> void:
 	for t in sim.hits:  # damage numbers off the creature: they pop, then fade
-		var size := (22 if t.big else 13) + maxi(0, t.l - 36) / 2
+		var size := 22 if t.big else (15 if t.hot else 13)
 		var a: float = minf(1, t.l / 14.0)
 		var at := Vector2(t.x - 150, t.y)
 		ci.draw_string_outline(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, 4, Color(0.08, 0.05, 0.08, a * 0.85))

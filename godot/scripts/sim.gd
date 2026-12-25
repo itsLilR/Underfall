@@ -9,6 +9,8 @@ const OX := Data.OX
 const HP := 12.0
 const SHOCK := 1.5
 const DRONE_T := 22
+const SWARM_HIT := 2.0    # during Drone swarm every drone's shot on rock is this much harder
+const SWARM_BOSS := 5.0   # and the drones' part of the damage on a boss is this many times bigger
 const AIMED := 1.8
 const POW_STAYS := 8.0    # real seconds a capsule floats before it is gone
 const POW_AUTO := 5.0     # and how long auto play leaves it for you to tap
@@ -507,7 +509,7 @@ func _boss_tick() -> void:
 		for j in 3:
 			spark.append({"x": mid.x, "y": mid.y, "a": r_() * 3 - 1.5, "b": -r_() * 2.2, "l": 14 + r_() * 10, "c": Color("a5ecff")})
 		_boss_hurt(full * BOSS_ARC / BOSS_LONG * every / 60.0, 1)
-	if tick % int(12 * speed) == 0:
+	if tick % int(18 * speed) == 0:
 		_show_hits()
 	if boss_hp <= 0:
 		_boss_break(boss_at)
@@ -524,7 +526,7 @@ func _boss_hurt(amount: float, kind: int) -> void:
 	hurt[kind] += amount
 
 ## where numbers appear around the creature, in turn, so they do not pile up or cover its name
-const HIT_AT := [Vector2(-50, 4), Vector2(50, 4), Vector2(-30, 26), Vector2(30, 26), Vector2(-64, 24), Vector2(64, 24), Vector2(0, 40)]
+const HIT_AT := [Vector2(-60, 2), Vector2(60, 2), Vector2(-32, 24), Vector2(32, 24), Vector2(-64, 46), Vector2(64, 46), Vector2(0, 46)]
 
 func _hit_text(amount: float, col: Color, big := false) -> void:
 	if quiet or amount < 0.5:
@@ -534,7 +536,8 @@ func _hit_text(amount: float, col: Color, big := false) -> void:
 	var at := boss_spot() + off
 	if at.x < 28 or at.x > 272:  # by a wall: below the creature instead
 		at = Vector2(boss_spot().x - signf(off.x) * 24, at.y + 24)
-	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 34, "s": Data.fmt(amount), "c": col, "big": big})
+	var hot := frenzy > 0 and not big  # Frenzy turns them red
+	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 30, "s": Data.fmt(amount), "c": Color("ff4a3a") if hot else col, "big": big, "hot": hot})
 
 ## hits are grouped into short bursts, so fast lasers do not flood the screen
 func _show_hits() -> void:
@@ -1364,6 +1367,11 @@ func end_dive() -> void:
 
 # ---- one tick ----
 func perch(i: int) -> Vector2:
+	var k := i - (drones() - 4)
+	if swarm and k >= 0:  # the swarm's own drones circle outside the usual ones, flying out as they arrive
+		var out := minf(1.0, (SWARM - swarm) / 24.0)
+		var a := tick * 0.045 + k * TAU / 4
+		return Vector2(clampf(ship.x + cos(a) * 72 * out, 12, 288), ship.y - 4 + sin(a) * 40 * out)
 	var d: Vector2 = PERCH[i % PERCH.size()]
 	return Vector2(clampf(ship.x + d.x, 8, 292), ship.y + d.y + sin(tick * 0.07 + i * 1.9) * 2)
 
@@ -1533,8 +1541,8 @@ func _drones() -> void:
 		if boss_at and not warping:
 			var mid := boss_spot()
 			bolts.append({"p": PackedVector2Array([at, mid]), "l": 15, "w": 2.6, "d": true})
-			# each shot is worth the same, so only extra swarm drones make the drones' part quicker
-			_boss_hurt(boss_max(boss_at) * BOSS_DRONE / BOSS_LONG * DRONE_T / 60.0 / (drones() - (4 if swarm else 0)), 3)
+			# the drones share one part of the damage, however many there are
+			_boss_hurt(boss_max(boss_at) * BOSS_DRONE / BOSS_LONG * DRONE_T / 60.0 * (SWARM_BOSS if swarm else 1.0) / drones(), 3)
 			continue
 		var tidy := ledge(floori(cam / CS) + 9, front - 3) if i % 2 else Vector2i(-1, -1)
 		var b := tidy
@@ -1553,7 +1561,7 @@ func _drones() -> void:
 			for k in 4:
 				spark.append({"x": cx(b.x), "y": cy(b.y), "a": r_() * 3 - 1.5, "b": -r_() * 2, "l": 14 + r_() * 8})
 			by = 3
-			area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (1.3 if tidy.x >= 0 else 1.0))
+			area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (1.3 if tidy.x >= 0 else 1.0) * (SWARM_HIT if swarm else 1.0))
 			by = 0
 
 func _projectiles() -> void:

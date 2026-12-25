@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.7.3"
-const NEWS := ["Damage numbers on bosses", "Big bang now blows a real hole", "Speed is ×1, ×1.5 or ×2; red gems are softer"]
+const VER := "2.7.4"
+const NEWS := ["Frenzy and Drone swarm are easy to see now", "Drone swarm hits much harder", "A time bar shows how long each one has left"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

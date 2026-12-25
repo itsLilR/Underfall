@@ -182,6 +182,10 @@ func end_dive() -> void:
 # ---- time warp: a new dive skips the part where the drill flies down ----
 const WARP_WINDOW := 600  # ticks between speed checks (10 s of digging)
 const WARP_MAX := 36000   # never skip more than 10 minutes of digging
+const WARP_S := 5.0       # how long the warp screen shows
+var warp_s := 0.0
+var warp_done := false
+var warp_jumped := false
 var warp_ticks := 0
 var warp_from := 0
 
@@ -193,25 +197,36 @@ func _warp_start() -> void:
 	sim.held = null
 	sim.quiet = true
 	sim.warping = true
+	warp_s = 0.0
+	warp_done = false
+	warp_jumped = sim.warp_jump()
+	warp_from = sim.front
 	ui.show_warp()
 
-## as many ticks as fit in a frame, until a window digs slower than Sim.FAST
-func _warp() -> void:
+## digs on behind the warp screen until a window is slower than Sim.FAST. With a last warp to start
+## from, it is over after WARP_S wherever it has got to; the next one carries on from there
+func _warp(delta: float) -> void:
+	warp_s += delta
 	var t0 := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < 30:
+	while not warp_done and Time.get_ticks_msec() - t0 < 24:
 		sim.step()
 		warp_ticks += 1
 		if warp_ticks % WARP_WINDOW == 0:
 			var pace := (sim.front - warp_from) * 3600 / WARP_WINDOW
 			warp_from = sim.front
-			if (pace < Sim.FAST and warp_ticks >= WARP_WINDOW * 2) or warp_ticks >= WARP_MAX:
-				_warp_end()
-				return
-	ui.warp_depth(sim.front)
+			warp_done = (pace < Sim.FAST and warp_ticks >= WARP_WINDOW * 2) or warp_ticks >= WARP_MAX
+	var nothing := warp_done and not warp_jumped and sim.front < 100
+	if nothing or (warp_s >= WARP_S and (warp_done or warp_jumped)):
+		_warp_end()
+		return
+	ui.warp_frame(warp_s, sim.front)
 
 func _warp_end() -> void:
 	sim.quiet = false
 	sim.warping = false
+	sim.warp_note()
+	chord(4, 0.06)
+	buzz(60)
 	sim.txt = []
 	sim.banner_text = "%d m" % sim.front
 	sim.note = "Warped ahead"
@@ -339,7 +354,7 @@ func restart() -> void:
 # ---- loop ----
 func _process(delta: float) -> void:
 	if open == 11:
-		_warp()
+		_warp(delta)
 		return
 	var ms := delta * 1000.0
 	var running := not paused and open in [0, 2, 4, 5, 6]

@@ -243,7 +243,7 @@ static func haul(s: Sim, h: float, sample := false) -> Dictionary:
 
 # ---- digging speed, for the "time for a new dive" hint ----
 static func pace(s: Sim) -> int:
-	return s.marks[6] - s.marks[0] if s.marks.size() == 7 else -1
+	return s.pace()
 
 static func maxed(s: Sim) -> bool:
 	## this dive has all the boost one dive can give

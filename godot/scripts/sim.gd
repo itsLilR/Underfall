@@ -19,7 +19,8 @@ const QUICK := 750.0
 const BOOST := 25.0
 const PUSH := 150  # a dive that reaches full boost moves the hard rock this many metres down
 const FAST := 500  # metres a minute: no boost above this, and a new dive is warped past it
-const SLOW := 20  # metres a minute: full boost
+const SLOW := 10  # metres a minute: full boost
+const MARKS := 19  # a depth mark every 10 s, so the speed is averaged over 3 minutes
 const PERCH := [Vector2(-30, -2), Vector2(30, -2), Vector2(-46, -18), Vector2(46, -18), Vector2(-22, -27), Vector2(22, -27), Vector2(-50, 8), Vector2(50, 8), Vector2(-10, -40), Vector2(10, -40)]
 
 class Row:
@@ -49,7 +50,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "push": 0, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "push": 0, "warp": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -828,6 +829,37 @@ static func boost_for(pace: int) -> float:
 func gain() -> float:
 	return earned
 
+## metres a minute over the last 3 minutes, or -1 while the dive is too young to tell
+func pace() -> int:
+	return (marks[-1] - marks[0]) / 3 if marks.size() == MARKS else -1
+
+# ---- time warp: what the last one reached is handed over at once ----
+func warp_note() -> void:
+	gear.warp = {"front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
+
+func warp_jump() -> bool:
+	var w: Dictionary = gear.warp
+	if int(w.get("front", 0)) <= 0:
+		return false
+	front = int(w.front)
+	ore = float(w.ore)
+	xp = float(w.xp)
+	lvl = int(w.lvl)
+	charge = int(w.charge)
+	for i in 4:
+		guns[i] = maxi(int(guns[i]), int(w.g[i]))
+	have.merge(w.have, true)
+	cut_r = front
+	cr = front
+	rows = {}
+	layer = front / Data.LAY
+	ship.y = front * CS - 96
+	cam = front * CS - 224
+	gear.sp = int(gear.sp) + points_at(front)
+	gear.best = maxi(int(gear.best), front)
+	stat("m", front)
+	return true
+
 func scrap() -> int:
 	return int(front / 2 * (1.0 + 0.25 * pc(3, 4)))
 
@@ -938,12 +970,12 @@ func step() -> void:
 		support()
 	if tick % 600 == 0:
 		marks.append(front)
-		if marks.size() > 7:
+		if marks.size() > MARKS:
 			marks.pop_front()
-		if marks.size() == 7:
-			fast = maxi(fast, marks[6] - marks[0])
-			if front >= 300:
-				earned = maxf(earned, boost_for(marks[6] - marks[0]))
+		if marks.size() >= 7:
+			fast = maxi(fast, marks[-1] - marks[-7])
+		if marks.size() == MARKS and front >= 300:
+			earned = maxf(earned, boost_for(pace()))
 	for r in range(maxi(0, front - 20), front + 46):
 		var q := row(r)
 		for c in C:

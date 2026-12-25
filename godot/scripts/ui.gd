@@ -1049,15 +1049,50 @@ func _card(inner: Control) -> PanelContainer:
 	return p
 
 var warp_l: Label
+var warp_fx: Control
+var warp_t := 0.0
 
 func show_warp() -> void:
 	var v := _cover(8)
+	warp_t = 0.0
+	warp_fx = Control.new()
+	warp_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	warp_fx.draw.connect(_warp_draw)
+	screen.add_child(at(warp_fx, 0, 0, WD, HT))
+	screen.move_child(warp_fx, 0)
 	_title(v, "Warping")
-	warp_l = lbl("0 m", 24, GOLD, 600, HORIZONTAL_ALIGNMENT_CENTER)
+	warp_l = lbl("0 m", 34, GOLD, 600, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(warp_l)
 
-func warp_depth(m_: int) -> void:
-	warp_l.text = "%d m" % m_
+func warp_frame(t: float, depth: int) -> void:
+	warp_t = t
+	var k := clampf(t / (m.WARP_S - 0.6), 0.0, 1.0)
+	warp_l.text = "%d m" % int(depth * k * k * (3.0 - 2.0 * k))
+	warp_fx.queue_redraw()
+
+## rock and gold rushing past, rings pulsing out, a bar, and a flash on arrival
+func _warp_draw() -> void:
+	var mid := Vector2(WD / 2, HT / 2)
+	var rise := clampf(warp_t / 1.2, 0.0, 1.0)
+	var cols := [Color("ffd35c"), Color("8ff5ff"), Color("ff7a5a"), Color("c9a2ff"), Color("fff1dc")]
+	for i in 110:
+		var a := fposmod(i * 2.39996, TAU)
+		var far := fposmod(i * 0.137 + warp_t * (0.45 + (i % 7) * 0.09) * (0.4 + rise), 1.0)
+		var dir := Vector2(cos(a), sin(a))
+		var from_ := 46.0 + far * far * 430.0
+		var col: Color = cols[i % cols.size()]
+		col.a = far * (0.35 + 0.55 * rise)
+		warp_fx.draw_line(mid + dir * from_, mid + dir * (from_ + 8.0 + far * 70.0 * (0.3 + rise)), col, 1.0 + far * 2.6, true)
+	for i in 3:
+		var k := fposmod(warp_t * 0.8 + i / 3.0, 1.0)
+		warp_fx.draw_arc(mid, 30.0 + k * 260.0, 0, TAU, 64, Color(0.56, 0.96, 1.0, (1.0 - k) * 0.35), 2.0 + k * 3.0, true)
+	warp_fx.draw_circle(mid, 90.0 + sin(warp_t * 9.0) * 6.0, Color(BG, 0.82))
+	var done := clampf(warp_t / m.WARP_S, 0.0, 1.0)
+	warp_fx.draw_rect(Rect2(60, HT - 120, WD - 120, 6), Color(1, 1, 1, 0.14))
+	warp_fx.draw_rect(Rect2(60, HT - 120, (WD - 120) * done, 6), Color("8ff5ff"))
+	var flash := clampf((warp_t - (m.WARP_S - 0.35)) / 0.35, 0.0, 1.0)
+	if flash > 0:
+		warp_fx.draw_rect(Rect2(0, 0, WD, HT), Color(1, 0.96, 0.88, flash * 0.75))
 
 func show_end() -> void:
 	var v := _cover(11)

@@ -371,7 +371,14 @@ func _process(delta: float) -> void:
 			drag_at = null
 		elif sim.held == null and not sim.picking and open == 0 and not paused:
 			sim.held = drag_at
-	sim.pinned = press != null and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	sim.pinned = (press != null or stick != null) and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if stick != null:
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or open != 0:
+			stick = null
+			sim.stick = null
+			sim.release()
+		elif not sim.picking and not paused:
+			_steer(delta)
 	var running := not paused and open in [0, 2, 4, 5, 6]
 	acc = minf(50 * sim.speed, acc + ms * sim.speed) if running else 0.0
 	while acc >= 16.6:
@@ -401,8 +408,30 @@ func _process(delta: float) -> void:
 		save_in = 5.0
 		store()
 
-# ---- input: a tap fires at once; dragging past 9 px aims the beam ----
+# ---- input: a tap fires at once; dragging past 9 px aims the beam, or steers it with the joystick ----
 var drag_at = null  # where the dragging finger last was
+const H_HALF := 320.0
+var stick = null    # {from, to, aim}: the thumb's start, where it is now, and the crosshair it moves
+var aim_was := Vector2(150, 300)
+const STICK_R := 34.0       # how far the knob travels
+const STICK_SPEED := 220.0  # crosshair pixels a second with the knob hard over
+
+func _steer_to(p: Vector2) -> void:
+	if stick == null:
+		if press.y < H_HALF or p.distance_to(press) < 9:  # the joystick lives in the lower half
+			return
+		sim.look = null
+		stick = {"from": press, "to": p, "aim": Vector2(clampf(aim_was.x, 6, 294), clampf(aim_was.y, 140, 520))}
+	stick.to = p
+	stick.from = p - (p - stick.from).limit_length(STICK_R)  # it follows a thumb that goes further
+
+func _steer(seconds: float) -> void:
+	var d: Vector2 = stick.to - stick.from
+	var push := 0.0 if d.length() < 4 else minf(1.0, d.length() / STICK_R)
+	var aim: Vector2 = stick.aim + d.normalized() * push * push * STICK_SPEED * seconds  # gentle near the middle
+	stick.aim = Vector2(clampf(aim.x, 6, 294), clampf(aim.y, 140, 520))
+	sim.held = stick.aim
+	sim.stick = stick
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
@@ -413,18 +442,28 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 			press = p
 			drag_at = null
+			stick = null
+			aim_was = sim.glide - Vector2(0, sim.cam)  # where the crosshair was before this tap moved it
 			touched = true
 			sim.fire(p.x, p.y + sim.cam)
 			buzz(50 if sim.taps % 6 == 0 else 28)
 		else:
+			var steered := stick != null
 			press = null
 			drag_at = null
+			stick = null
+			sim.stick = null
 			sim.release()
+			if steered and sim.look != null:
+				sim.look.t = 150  # the crosshair stays a while after the thumb lifts
 	elif e is InputEventScreenTouch and e.pressed and e.index > 0:  # a second finger, while the first is aiming
 		if not paused and not sim.picking and open == 0:
 			sim.tap_cap(view.to_local(e.position))
-	elif e is InputEventMouseMotion and press != null and not sim.picking:
+	elif e is InputEventMouseMotion and (press != null or stick != null) and not sim.picking:
 		var p: Vector2 = view.to_local(e.position)
+		if sim.gear.aim == "stick":
+			_steer_to(p)
+			return
 		if sim.held == null:
 			if p.distance_to(press) < 9:
 				return

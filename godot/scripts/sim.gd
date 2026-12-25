@@ -90,7 +90,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "boss_best": 0, "boss_clock": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "boss_best": 0, "boss_clock": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -140,6 +140,7 @@ var glide := Vector2(150, 0)
 var sweep: Array = []
 var stream: Array = []
 var held = null  # Vector2 in screen space while a finger aims
+var stick = null  # the joystick under the thumb: {from, to, aim}, in screen space
 var pinned := false  # a finger is down: the drill stays where it is
 var look = null  # {x, y, t}
 var fall := {"n": 0, "v": 0.0, "x": 0.0, "y": 0.0, "t": 0}

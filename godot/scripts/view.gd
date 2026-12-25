@@ -20,6 +20,7 @@ var rock := ColorRect.new()
 var things := Layer.new()
 var glow := Layer.new()
 var top := Layer.new()
+var words := Layer.new()  # text has its own layer, smoothed, over the sharp pixel art
 var mat := ShaderMaterial.new()
 var cells_img: Image
 var cells_tex: ImageTexture
@@ -35,7 +36,14 @@ var ship_cache := {}
 var font: Font
 
 func _ready() -> void:
-	font = ThemeDB.fallback_font
+	var f := FontVariation.new()
+	f.base_font = load("res://fonts/Rubik.ttf")
+	f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 600}
+	var fall: Array[Font] = [ThemeDB.fallback_font]
+	f.fallbacks = fall
+	font = f
+	words.paint = _words
+	words.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sky.paint = _sky
 	things.paint = _things
 	glow.paint = _glow
@@ -47,7 +55,7 @@ func _ready() -> void:
 	rock.size = Vector2(W, H)
 	rock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rock.material = mat
-	for n in [sky, rock, things, glow, top]:
+	for n in [sky, rock, things, glow, top, words]:
 		add_child(n)
 	cells_img = Image.create(C + 2, RN, false, Image.FORMAT_RGBA8)
 	cells_tex = ImageTexture.create_from_image(cells_img)
@@ -62,7 +70,7 @@ func _ready() -> void:
 
 func refresh() -> void:
 	_rock()
-	for n in [sky, things, glow, top]:
+	for n in [sky, things, glow, top, words]:
 		n.queue_redraw()
 	var sh := Vector2.ZERO
 	if sim.shake > 0:
@@ -71,6 +79,7 @@ func refresh() -> void:
 	things.position = Vector2(0, -sim.cam) + sh
 	glow.position = things.position
 	top.position = things.position
+	words.position = things.position
 	rock.position = sh
 
 # ---- rock ----
@@ -438,6 +447,16 @@ func _boss(ci: CanvasItem) -> void:
 		var bar := Rect2(mid.x - 34, mid.y - 34, 68, 6)
 		ci.draw_rect(bar.grow(2), Color(0.08, 0.05, 0.08, 0.85))
 		ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * left, bar.size.y)), Color("ff7ad0"))
+
+## the name over each creature, and what to do about it
+func _boss_words(ci: CanvasItem) -> void:
+	var first := floori(sim.cam / CS / Sim.BOSS_EVERY) * Sim.BOSS_EVERY
+	for r0 in [first, first + Sim.BOSS_EVERY]:
+		if r0 < Sim.BOSS_EVERY or r0 <= sim.boss_done or sim.warping or r0 * CS > sim.cam + H or (r0 + Sim.BOSS_OPEN) * CS < sim.cam:
+			continue
+		var kind := posmod(r0 / Sim.BOSS_EVERY - 1, 3)
+		var fighting: bool = sim.boss_at == r0
+		var mid: Vector2 = sim.boss_spot() if fighting else Vector2(150, (r0 + Sim.BOSS_ROWS / 2.0) * CS)
 		var x := clampf(mid.x, 75.0, 225.0) - 150.0  # the words stay on screen
 		var at := Vector2(x, mid.y - 40)
 		var name_: String = BOSS_NAMES[kind]
@@ -447,8 +466,8 @@ func _boss(ci: CanvasItem) -> void:
 		ci.draw_string(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, Color("ffd6f1"))
 		if fighting and not sim.boss_hot:
 			var hint := Vector2(x, mid.y + 40)
-			ci.draw_string_outline(font, hint, "Drag your aim onto it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
-			ci.draw_string(font, hint, "Drag your aim onto it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
+			ci.draw_string_outline(font, hint, "Put your aim on it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
+			ci.draw_string(font, hint, "Put your aim on it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
 
 ## the power-up floating down, blinking when it is nearly gone
 func _capsule(ci: CanvasItem) -> void:
@@ -465,9 +484,15 @@ func _capsule(ci: CanvasItem) -> void:
 		for x in art[y].length():
 			if art[y][x] != ".":
 				ci.draw_rect(Rect2(at + Vector2(x - 4.5, y - 4.5) * 2.6, Vector2.ONE * 2.6), col)
-	var words := Vector2(at.x - 150.0, at.y + 31.0)
-	ci.draw_string_outline(font, words, z[0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
-	ci.draw_string(font, words, z[0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
+
+
+func _words(ci: CanvasItem) -> void:
+	_boss_words(ci)
+	if sim.cap != null and not sim.warping:
+		var under: Vector2 = sim.cap_at() + Vector2(-150.0, sim.cam + 31.0)
+		ci.draw_string_outline(font, under, Data.POWERS[sim.cap.kind][0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
+		ci.draw_string(font, under, Data.POWERS[sim.cap.kind][0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
+	_floating(ci)
 
 func _top(ci: CanvasItem) -> void:
 	_boss(ci)
@@ -486,6 +511,18 @@ func _top(ci: CanvasItem) -> void:
 		var at := sim.perch(i)
 		ci.draw_texture_rect(drone[((sim.tick >> 2) + i) & 1], Rect2(at.x - 7, at.y - 7, 14, 14), false)
 	_capsule(ci)
+	if sim.stick != null:  # the joystick under the thumb, and the crosshair it steers
+		var from_: Vector2 = sim.stick.from + Vector2(0, sim.cam)
+		ci.draw_circle(from_, 36.0, Color(0, 0, 0, 0.28))
+		ci.draw_arc(from_, 36.0, 0, TAU, 40, Color(1, 1, 1, 0.45), 1.5, true)
+		ci.draw_circle(from_ + (sim.stick.to - sim.stick.from), 15.0, Color(1, 0.86, 0.68, 0.8))
+		var aim := sim.glide
+		ci.draw_arc(aim, 9.0, 0, TAU, 24, Color.WHITE, 1.5, true)
+		for k in 4:
+			var d := Vector2.from_angle(k * TAU / 4)
+			ci.draw_line(aim + d * 6.0, aim + d * 14.0, Color.WHITE, 1.5)
+
+func _floating(ci: CanvasItem) -> void:
 	for t in sim.txt:
 		var size := 18 if t.big else 13
 		var col: Color = t.c

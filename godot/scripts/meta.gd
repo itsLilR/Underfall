@@ -21,6 +21,20 @@ static func opened(s: Sim, k: String) -> bool:
 static func can_learn(s: Sim, k: String) -> bool:
 	return k != "root" and opened(s, k) and s.sk(k) < Data.TREE[k].m and int(s.gear.sp) >= cost(k, s.sk(k))
 
+## one level back; the last one stays while a learned skill hangs off it
+static func can_unlearn(s: Sim, k: String) -> bool:
+	if k == "root" or s.sk(k) == 0:
+		return false
+	return s.sk(k) > 1 or not Data.TREE.keys().any(func(c): return s.sk(c) > 0 and Data.TREE[c].up.has(k))
+
+static func unlearn(s: Sim, k: String) -> void:
+	var l := s.sk(k) - 1
+	s.gear.sp = int(s.gear.sp) + cost(k, l)
+	if l:
+		s.gear.tree[k] = l
+	else:
+		s.gear.tree.erase(k)
+
 static func value(k: String, l: int) -> String:
 	match k:
 		"b1", "s1", "h1", "b2": return "+%d%%" % (l * 10)

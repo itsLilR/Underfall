@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.5.1"
-const NEWS := ["Every weapon now attacks bosses: drones, lightning and mortar join your laser"]
+const VER := "2.6.0"
+const NEWS := ["Joystick aiming (switch back to Drag in Settings)", "Unlearn a single skill", "One smoother font everywhere"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

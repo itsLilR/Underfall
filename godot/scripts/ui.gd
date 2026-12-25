@@ -63,10 +63,10 @@ var live_t := 0.0
 
 # ---- building blocks ----
 func font(weight := 400, pixel := false) -> Font:
-	var key := "%d %s" % [weight, pixel]
+	var key := str(weight)  # one typeface everywhere; "pixel" is kept so older calls still read
 	if not fonts.has(key):
 		var f := FontVariation.new()
-		f.base_font = load("res://fonts/PixelifySans.ttf" if pixel else "res://fonts/Rubik.ttf")
+		f.base_font = load("res://fonts/Rubik.ttf")
 		f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
 		var fall: Array[Font] = [ThemeDB.fallback_font]
 		f.fallbacks = fall  # for arrows the two fonts lack
@@ -211,6 +211,9 @@ func setup(main: Node) -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/ui.json"))
 	size = Vector2(WD, HT)
 	scale = Vector2.ONE * (300.0 / WD)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR  # the game's blocks stay sharp; text must not
+	theme = Theme.new()
+	theme.default_font = font()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hud)
@@ -693,7 +696,7 @@ func _switch(title: String, small: String, on: bool, act: Callable) -> Button:
 	b.custom_minimum_size.y = 44
 	return b
 
-func _chips(list: Array, current: String, columns: int, act: Callable) -> GridContainer:
+func _chips(list: Array, current: String, columns: int, act: Callable, wide := 336.0) -> GridContainer:
 	var g := GridContainer.new()
 	g.columns = columns
 	g.add_theme_constant_override("h_separation", 6)
@@ -703,12 +706,24 @@ func _chips(list: Array, current: String, columns: int, act: Callable) -> GridCo
 		var key: String = c[0]
 		var b := button(box(Color("3d2b30") if on else PANEL, 12, GO if on else Color(0, 0, 0, 0), 2), func(): act.call(key))
 		b.custom_minimum_size.y = 44
-		b.add_child(at(lbl(c[1], 14, INK, 500, HORIZONTAL_ALIGNMENT_CENTER), 0, 13, (336.0 - 6 * (columns - 1)) / columns, 18))
+		b.add_child(at(lbl(c[1], 14, INK, 500, HORIZONTAL_ALIGNMENT_CENTER), 0, 13, (wide - 6 * (columns - 1)) / columns, 18))
 		g.add_child(grow(b))
 	return g
 
+const ROW_WIDE := 246.0  # what is left for the choices beside a heading
+
+## a heading and its choices on one line, to keep a screen short
+func _row(title: String, choices: Control) -> HBoxContainer:
+	var h := hbox(8)
+	var name_ := lbl(title, 16, INK, 600)
+	name_.custom_minimum_size.x = 82
+	name_.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add(h, [name_, grow(choices)])
+	return h
+
 func show_settings() -> void:
-	var v := _sheet(7)
+	var v := _sheet(4)
 	v.add_child(_header("Settings", Control.new()))
 	v.add_child(lbl("Auto play", 16, INK, 600))
 	v.add_child(_switch("Buy weapon upgrades", "Slower than tapping yourself", sim.gear.auto, func(): _toggle("auto")))
@@ -726,12 +741,16 @@ func show_settings() -> void:
 	var two := hbox(7)
 	add(two, [grow(_switch("Sound", "", sim.gear.snd, func(): _toggle("snd"))), grow(_switch("Vibration", "", sim.gear.vib, func(): _toggle("vib")))])
 	v.add_child(two)
-	v.add_child(lbl("Rock and gold look", 16, INK, 600))
-	v.add_child(_chips([["smooth", "Smooth"], ["blocks", "Blocks"]], sim.gear.look, 2, func(k):
+	v.add_child(_row("Aim", _chips([["stick", "Joystick"], ["drag", "Drag"]], sim.gear.aim, 2, func(k):
+		sim.gear.aim = k
+		m.ping(8, 0.3, 0.06)
+		m.store()
+		show_settings(), ROW_WIDE)))
+	v.add_child(_row("Rock look", _chips([["smooth", "Smooth"], ["blocks", "Blocks"]], sim.gear.look, 2, func(k):
 		sim.gear.look = k
 		m.ping(8, 0.3, 0.06)
 		m.store()
-		show_settings()))
+		show_settings(), ROW_WIDE)))
 	v.add_child(lbl("App", 16, INK, 600))
 	var box_ := PanelContainer.new()
 	box_.add_theme_stylebox_override("panel", box(PANEL, 12, Color(0, 0, 0, 0), 0, Vector4(12, 11, 12, 11)))
@@ -894,6 +913,11 @@ func show_tree() -> void:
 	var two := hbox(7)
 	var all_small: String = "%d of %s saved" % [sp, pts.call(nc)] if not al.n else ("%d new, %s" % [al.n, pts.call(al.sum)] if al.fresh == al.n else "+%d level%s, %s" % [al.n, "s" if al.n > 1 else "", pts.call(al.sum)])
 	add(two, [grow(go(title, small, func(): _learn(), ok, false, 52)), grow(go("Learn all", all_small, func(): _learn_all(), al.n > 0, false, 52))])
+	if tv != "root" and l:
+		var free := Meta.can_unlearn(sim, tv)
+		var un := go("Unlearn", "+" + pts.call(Meta.cost(tv, l - 1)) if free else "in use", func(): _unlearn(), free, true, 52)
+		un.custom_minimum_size.x = 78
+		two.add_child(un)
 	v.add_child(two)
 	refresh_screen = show_tree
 
@@ -915,6 +939,16 @@ func _learn() -> void:
 	sure = false
 	m.chord(3, 0.07)
 	m.buzz(35)
+	m.store()
+	show_tree()
+
+func _unlearn() -> void:
+	if not Meta.can_unlearn(sim, tv):
+		return
+	Meta.unlearn(sim, tv)
+	sure = false
+	m.ping(5, 0.3, 0.06)
+	m.buzz(25)
 	m.store()
 	show_tree()
 

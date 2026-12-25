@@ -219,7 +219,6 @@ func setup(main: Node) -> void:
 	_toast_build()
 	_nav()
 
-var last_l: Label
 var pause_cover: Control
 
 func _shadow(l: Label) -> Label:
@@ -242,7 +241,6 @@ func _top() -> void:
 	od_fill = panel(box(Color("8ff5ff"), 3))
 	hud.add_child(at(od_fill, 16, 68, 0, 5))
 	od_l = _put(lbl("", 12, Color("bfefff"), 400, HORIZONTAL_ALIGNMENT_CENTER), 0, 75, 360, 16)
-	last_l = _put(lbl("", 12, Color("b9a9a6"), 400, HORIZONTAL_ALIGNMENT_RIGHT), 204, 92, 140, 16)
 	pz_icon = svg('<path d="M8 5v14M16 5v14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>', 24, 24, Vector2(22, 22))
 	pz = button(box(Color("1c1219d0")), func(): m.set_paused(not m.paused))
 	pz.mouse_filter = Control.MOUSE_FILTER_STOP  # or the tap would also fire the drill
@@ -383,7 +381,6 @@ func _dots() -> void:
 func update_hud(delta: float) -> void:
 	gold_l.text = Data.fmt(sim.ore)
 	depth_l.text = "%d m" % sim.front
-	last_l.text = "Last dive %d m" % int(sim.gear.last) if int(sim.gear.last) else ""
 	layer_l.text = Data.LAYERS[sim.layer % 5][0]
 	var full := 4.2 + (sim.n("over") + sim.pc(2, 3)) * 1.8
 	var od := clampf(sim.over / full / 100.0 if sim.over else float(sim.charge) / sim.cells_needed(), 0, 1)
@@ -570,16 +567,21 @@ func show_gear() -> void:
 		es = "This dive has reached the most boost one dive can give."
 	elif float(sim.gear.pow) > 0:
 		es = "Dive power: +%s%% damage and gold" % _num(sim.gear.pow)
+	var last := "Last dive %d m" % int(sim.gear.last) if int(sim.gear.last) else ""
+	if last:
+		es = "%s\n%s" % [last, es]
 	if Meta.recommend(sim):
-		v.add_child(_end_notice())
+		v.add_child(_end_notice(last))
 	else:
 		v.add_child(lbl(es, 13, SOFT, 400, 0, true))
 	v.add_child(go("End dive", "%s, %s" % ["+%s%% damage and gold" % _num(g) if g else "boost grows as you slow", Meta.bolts(sim.scrap())], func(): m.open_screen(7), true, true))
 	refresh_screen = show_gear
 
 ## shown above End dive once a new dive pays off: maximum boost reached, or digging has slowed
-func _end_notice() -> PanelContainer:
+func _end_notice(last: String) -> PanelContainer:
 	var why := "Maximum boost reached (+%s%%)." % _num(Sim.BOOST)
+	if last:
+		why += "\n%s." % last
 	var t := vbox(2)
 	add(t, [lbl("End dive recommended", 15, GOLD, 600), lbl(why, 13, INK, 500, 0, true)])
 	var p := PanelContainer.new()

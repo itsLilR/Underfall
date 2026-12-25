@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.19.3"
-const NEWS := ["A pause screen, and pause and speed swapped places", "x3 speed once Deep core is level 5", "A skill opens when everything linked above it is learned", "Your last dive's depth is shown at the top right"]
+const VER := "0.19.4"
+const NEWS := ["Your last dive's depth is now above the End dive button"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.5.0"
-const NEWS := ["Power-ups: tap the floating capsule for Frenzy, Drone swarm, Big bang or Time stop"]
+const VER := "2.5.1"
+const NEWS := ["Every weapon now attacks bosses: drones, lightning and mortar join your laser"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

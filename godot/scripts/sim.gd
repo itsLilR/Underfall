@@ -18,6 +18,12 @@ const STOP := 480
 const BOSS_EVERY := 500  # metres between boss rocks
 const BOSS_QUICK := 30.0  # seconds a fight takes with the aim on its weak spot throughout,
 const BOSS_LONG := 60.0   # and with no aim on it at all
+# how the weapons that fire on their own share that minute; more levels, perks or gear do not change it
+const BOSS_DRONE := 0.4
+const BOSS_ARC := 0.35
+const BOSS_MORTAR := 0.25
+const BOSS_BLAST := 0.02  # health an explosion or falling rock takes when one reaches it
+const BOSS_STRAY := 0.1   # and the most all of those together take in one fight
 const BOSS_OPEN := 9      # rows of rock cleared for the creature to move in
 const BOSS_GRACE := 1.1   # the clock to beat is the best time for that boss, and this much over
 const BOSS_PAST := 250  # metres past a warped-to boss before the skipped depth pays out
@@ -37,6 +43,7 @@ var swarm := 0
 var stop := 0
 var boss_pow := false     # a power-up helped this fight, so it sets no best time
 var boss_cap := false     # this fight has had its capsule
+var boss_stray := 0.0     # health explosions and falling rock have taken this fight, as a share
 var fight_s := 0.0
 var start_boss := 0      # the boss this dive warped to, 0 after an ordinary warp
 var skip_m := 0          # metres that warp gave away, paying nothing until BOSS_PAST beyond the boss
@@ -425,21 +432,47 @@ func _boss_tick() -> void:
 		boss_t = 0
 		boss_pow = frenzy > 0
 		boss_cap = false
+		boss_stray = 0.0
 		fight_s = 0.0
 		# what the next warp hands back if this is the deepest boss the dive meets
 		if r0 > int(gear.boss.get("r0", 0)):
 			gear.boss = {"r0": r0, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 	if boss_t >= 0 and stop == 0:  # Time stop holds the clock and the creature
 		boss_t += 1
-	# only a dragged aim counts, so it takes a finger on the creature to be quick
-	boss_hot = held != null and boss_touch(glide)
+	# the laser only counts when a finger put it there, by dragging or tapping: that is what makes a fight quick
+	boss_hot = (held != null or look != null) and boss_touch(glide)
 	var full := boss_max(boss_at)
-	var per_s := full / (BOSS_QUICK if boss_hot else BOSS_LONG) * (2.0 if frenzy else 1.0)
-	boss_hp -= per_s / 60.0
 	if boss_hot:
-		tally[0] += per_s / 60.0
+		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0, 0)
+	var every := 30 if n("storm") else 45
+	if tick % every == 0:
+		var mid := boss_spot()
+		bolts.append({"p": jag(ship.x, ship.y + 20, mid.x, mid.y), "l": 24, "w": 3.0, "d": false})
+		for j in 3:
+			spark.append({"x": mid.x, "y": mid.y, "a": r_() * 3 - 1.5, "b": -r_() * 2.2, "l": 14 + r_() * 10, "c": Color("a5ecff")})
+		_boss_hurt(full * BOSS_ARC / BOSS_LONG * every / 60.0, 1)
 	if boss_hp <= 0:
 		_boss_break(boss_at)
+
+## damage to the creature from one of the six kinds, as the damage screen lists them
+func _boss_hurt(amount: float, kind: int) -> void:
+	if boss_at == 0:
+		return
+	if frenzy:
+		amount *= 2.0
+	amount = clampf(amount, 0.0, maxf(0.0, boss_hp))
+	boss_hp -= amount
+	tally[kind] += amount
+
+## a blast or a falling chunk that reaches it: capped, or a collapse would end the fight at once
+func _boss_stray(kind: int) -> void:
+	if boss_stray < BOSS_STRAY - 0.001:
+		boss_stray += BOSS_BLAST
+		_boss_hurt(boss_max(boss_at) * BOSS_BLAST, kind)
+
+## whether a blast this wide, centred here, reaches the creature
+func _boss_near(x: float, y: float, reach: float) -> bool:
+	return boss_at != 0 and Vector2(x, y).distance_to(boss_spot()) <= reach + 16.0
 
 ## ticks left to beat the best time for this boss, or -1 when there is no clock
 func boss_limit() -> int:
@@ -521,8 +554,8 @@ func tap_cap(p: Vector2) -> bool:
 
 func _drop() -> void:
 	var kinds := [0, 1, 2]
-	if boss_at:  # drones cannot hurt a creature, and the clock only runs once there is a best time
-		kinds = [0, 2, 3] if boss_limit() > 0 else [0, 2]
+	if boss_at and boss_limit() > 0:  # the clock only runs once there is a best time
+		kinds.append(3)
 	cap = {"kind": kinds[int(r_() * kinds.size())], "t": 0.0, "x": 60.0 + r_() * 180.0}
 	_play(pit(14), 0.35, 0.07, "sine")
 
@@ -746,7 +779,10 @@ func lob(h: Dictionary, auto := false) -> void:
 	for i in m:
 		var j := i - (m - 1) / 2.0
 		var x := clampf(mx + j * 30 + (r_() - 0.5) * (12.0 if j else 4.0), 8, 292)
-		shells.append({"x": ship.x, "y": ship.y, "x0": ship.x, "y0": ship.y, "x1": x, "y1": surface(x, h.y) + r_() * 8 if auto else h.y + r_() * 24, "t": 0, "d": 30 + absf(j) * 5})
+		var shell := {"x": ship.x, "y": ship.y, "x0": ship.x, "y0": ship.y, "x1": x, "y1": surface(x, h.y) + r_() * 8 if auto else h.y + r_() * 24, "t": 0, "d": 30 + absf(j) * 5}
+		if auto and boss_at:  # the volley goes for the creature, sharing the mortar's part between its shells
+			shell.boss = boss_max(boss_at) * BOSS_MORTAR / BOSS_LONG * 90.0 / 60.0 / m
+		shells.append(shell)
 
 func fire(x: float, y: float) -> void:
 	## one tap, at world position x, y
@@ -896,6 +932,8 @@ func bore() -> void:
 # ---- loose chunks fall ----
 func thud(c: int, r: int) -> void:
 	for y in range(r + 1, r + 17):
+		if _boss_near(cx(c), cy(y), 0.0):
+			_boss_stray(5)
 		if solid(c, y) and not row(y).k[c]:
 			by = 5
 			area(c, y, 1.5, tough(r) * Data.BAL[5])
@@ -1356,6 +1394,12 @@ func _drones() -> void:
 		if (tick + i * 7) % DRONE_T:
 			continue
 		var at := perch(i)
+		if boss_at and not warping:
+			var mid := boss_spot()
+			bolts.append({"p": PackedVector2Array([at, mid]), "l": 15, "w": 2.6, "d": true})
+			# each shot is worth the same, so only extra swarm drones make the drones' part quicker
+			_boss_hurt(boss_max(boss_at) * BOSS_DRONE / BOSS_LONG * DRONE_T / 60.0 / (drones() - (4 if swarm else 0)), 3)
+			continue
 		var tidy := ledge(floori(cam / CS) + 9, front - 3) if i % 2 else Vector2i(-1, -1)
 		var b := tidy
 		if b.x < 0:
@@ -1381,10 +1425,18 @@ func _projectiles() -> void:
 	for s in shells:
 		s.t += 1
 		var k: float = s.t / s.d
+		if s.has("boss") and boss_at:  # it follows the creature
+			var mid := boss_spot()
+			s.x1 = mid.x
+			s.y1 = mid.y
 		s.x = s.x0 + (s.x1 - s.x0) * k
 		s.y = s.y0 + (s.y1 - s.y0) * k - sin(k * PI) * 46
 		if k < 1:
 			keep.append(s)
+			continue
+		if s.has("boss"):
+			_boss_hurt(s.boss, 2)
+			rings.append({"x": s.x1, "y": s.y1, "r": 5.0, "m": 34.0, "c": Color8(255, 150, 110), "f": true})
 			continue
 		var at := cell(s.x1, s.y1)
 		booms.append({"c": at.x, "r": at.y, "d": 3.5 * (1 + 0.2 * n("big") + 0.04 * sk("s2")), "p": pw(2) * (1 + 0.2 * n("big")), "w": 1, "s": 0})
@@ -1411,6 +1463,8 @@ func _projectiles() -> void:
 			area(b.c, b.r, d, p)
 			area(b.c, b.r, d * SHOCK, p * 0.35)
 		by = 0
+		if b.s and _boss_near(cx(b.c), cy(b.r), d * CS):
+			_boss_stray(4)
 		rings.append({"x": cx(b.c), "y": cy(b.r), "r": 5.0, "m": d * CS * (1.2 if b.get("crater", false) else SHOCK), "c": Color8(255, 190, 130), "f": true})
 		shake = maxf(shake, 9 if b.d > 4 or b.has("crater") else 5)
 		_play(130, 0.34, 0.14, "sine", 55)

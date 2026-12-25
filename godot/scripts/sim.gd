@@ -92,7 +92,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "wheel": 0.0, "wheel_on": false, "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "boss_best": 0, "boss_clock": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "boss_best": 0, "boss_clock": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -142,10 +142,10 @@ var glide := Vector2(150, 0)
 var sweep: Array = []
 var stream: Array = []
 var held = null  # Vector2 in screen space while a finger aims
-const STICK_R := 34.0     # how far the joystick knob travels
+const STICK_R := 85.0     # how far the joystick knob travels
 const STICK_MOST := 1.3   # and how far that leans the beam from straight down
 var stick_at := Vector2(150, 475)  # where the fixed joystick sits, in screen space
-var stick = null  # the joystick while a thumb is on it: {from, to} in screen space, and the beam's angle from straight down
+var stick = null  # {angle} while a thumb is on the joystick: the beam's angle from straight down
 var pinned := false  # a finger is down: the drill stays where it is
 var look = null  # {x, y, t}
 var fall := {"n": 0, "v": 0.0, "x": 0.0, "y": 0.0, "t": 0}
@@ -693,9 +693,14 @@ func swing_point(angle: float) -> Vector2:
 		p += dir * 3.0
 	return p if rock == null else rock
 
-## the joystick is like a steering wheel: once turned, the beam stays there until the knob is tapped
-func steered() -> bool:
-	return gear.aim == "stick" and bool(gear.wheel_on)
+## thumb off the joystick: straight back to sweeping by itself
+func drop_stick() -> void:
+	if stick == null:
+		return
+	stick = null
+	held = null
+	look = null
+	glide.x = clampf(glide.x, 4, 296)
 
 # ---- beams ----
 func ray(x: float, y: float, o := 0.0) -> Dictionary:
@@ -959,13 +964,17 @@ func bore() -> void:
 		var q := ray(look.x, look.y)
 		if not q.has("c") or q.r > front + 18:
 			look = null
-	var wheel := steered()
-	if wheel:  # looked up afresh each tick, as the creature and rock move
+	var on_stick := stick != null
+	if on_stick:  # looked up afresh each tick, as the creature and rock move
 		look = null
-		var p := swing_point(float(gear.wheel))
-		glide = Vector2(p.x, maxf(p.y, ship.y + 24))
-	var at = {"x": glide.x, "y": glide.y} if wheel else ({"x": held.x, "y": maxf(held.y + cam, ship.y + 24)} if held != null else look)
-	if wheel:
+		var from_ := Vector2(ship.x, ship.y)
+		var to := swing_point(float(stick.angle)) - from_
+		if to.y < 24:  # keep the angle when the point is nearly level with the ship
+			to *= 24.0 / to.y
+		glide = from_ + to
+		held = Vector2(glide.x, glide.y - cam)
+	var at = {"x": held.x, "y": maxf(held.y + cam, ship.y + 24)} if held != null else look
+	if on_stick:
 		pass
 	elif held != null:
 		glide += ((Vector2(at.x, at.y) - glide) * DRAG_EASE).limit_length(DRAG_STEP)
@@ -988,8 +997,8 @@ func bore() -> void:
 		want = 150 + (tx - 150) * 0.7
 	var k := lances()
 	var ends := fan(k) if k > 1 and at == null else []
-	var h: Dictionary = ends[floori(tick / 45.0) % k] if ends.size() else aim_rock(ray(tx, ty))
-	if (held != null or look != null or wheel) and boss_at and boss_touch(glide) and not ends.size():
+	var h: Dictionary = ends[floori(tick / 45.0) % k] if ends.size() else (ray(tx, ty) if held != null else aim_rock(ray(tx, ty)))
+	if (held != null or look != null) and boss_at and boss_touch(glide) and not ends.size():
 		var to := (Vector2(tx, ty) - Vector2(ship.x, ship.y)).normalized()
 		h = {"x": tx, "y": ty, "ux": to.x, "uy": to.y}
 	if ends.size() and not pinned:

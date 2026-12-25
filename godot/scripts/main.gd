@@ -126,6 +126,7 @@ func open_screen(o: int) -> void:
 		ping(6, 0.18, 0.04, true)
 	open = o
 	press = null
+	sim.drop_stick()
 	sim.held = null
 	sim.quiet = open in [2, 4, 5, 6]
 	ui.close_screen()
@@ -148,6 +149,7 @@ func open_screen(o: int) -> void:
 func _away(h: float, sample := false) -> void:
 	haul = Meta.haul(sim, h, sample)
 	open = 3
+	sim.drop_stick()
 	sim.held = null
 	sim.quiet = false
 	ui.hide_pick()
@@ -325,6 +327,7 @@ func _deal(options: Array) -> void:
 	picked_ms = 0
 	shown_ms = 0
 	press = null
+	sim.drop_stick()
 	if open == 10:
 		close()
 	ui.show_pick(options)
@@ -373,14 +376,9 @@ func _process(delta: float) -> void:
 			drag_at = null
 		elif sim.held == null and not sim.picking and open == 0 and not paused:
 			sim.held = drag_at
-	sim.pinned = (press != null or stick != null) and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	if stick != null:
-		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or open != 0:
-			stick = null
-			sim.stick = null
-			sim.release()
-		elif not sim.picking and not paused:
-			_steer()
+	sim.pinned = (press != null or sim.stick != null) and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if sim.stick != null and (open != 0 or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+		sim.drop_stick()
 	var running := not paused and open in [0, 2, 4, 5, 6]
 	acc = minf(50 * sim.speed, acc + ms * sim.speed) if running else 0.0
 	while acc >= 16.6:
@@ -410,39 +408,17 @@ func _process(delta: float) -> void:
 		save_in = 5.0
 		store()
 
-# ---- input: a tap fires at once; dragging past 9 px aims the beam, or steers it with the joystick ----
+# ---- input: a tap fires at once; dragging past 9 px aims the beam; the joystick steers it while held ----
 var drag_at = null  # where the dragging finger last was
-var stick = null    # {x0, grab, tap, turned} while a thumb is on the joystick
 
 func _on_stick(p: Vector2) -> bool:
-	return sim.gear.aim == "stick" and absf(p.x - sim.stick_at.x) <= 70.0 and absf(p.y - sim.stick_at.y) <= 34.0
+	return sim.gear.aim == "stick" and absf(p.x - sim.stick_at.x) <= Sim.STICK_R + 25.0 and absf(p.y - sim.stick_at.y) <= 34.0
 
-func _grab_stick(p: Vector2) -> void:
-	var knob: float = sim.stick_at.x + (sim.gear.wheel / Sim.STICK_MOST * Sim.STICK_R if sim.gear.wheel_on else 0.0)
-	var on_knob := absf(p.x - knob) <= 18.0
-	stick = {"x0": p.x, "grab": p.x - knob if on_knob else 0.0, "tap": on_knob, "turned": false}
-	sim.stick = stick
-	if not on_knob:  # a touch further along the track turns straight to there
-		_turn(p)
-
-func _steer_to(p: Vector2) -> void:
-	if stick != null and (stick.turned or absf(p.x - stick.x0) >= 6):
-		_turn(p)
-
-## the knob's place is the beam's angle
+## the knob sits under the thumb, and its place is the beam's angle
 func _turn(p: Vector2) -> void:
-	stick.turned = true
-	var knob := clampf(p.x - stick.grab - sim.stick_at.x, -Sim.STICK_R, Sim.STICK_R)
-	sim.gear.wheel = knob / Sim.STICK_R * Sim.STICK_MOST
-	sim.gear.wheel_on = true
+	var knob := clampf(p.x - sim.stick_at.x, -Sim.STICK_R, Sim.STICK_R)
+	sim.stick = {"angle": knob / Sim.STICK_R * Sim.STICK_MOST}
 	sim.look = null
-	_steer()
-
-## while the thumb is on it the beam also gets the aiming bonus
-func _steer() -> void:
-	if sim.gear.wheel_on:
-		var at := sim.swing_point(sim.gear.wheel)
-		sim.held = Vector2(at.x, at.y - sim.cam)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -454,31 +430,26 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 			press = p
 			drag_at = null
-			stick = null
 			touched = true
 			if _on_stick(p):  # the joystick steers and nothing else: no shot, no jump of the aim
-				_grab_stick(p)
+				_turn(p)
 				return
 			sim.fire(p.x, p.y + sim.cam)
 			buzz(50 if sim.taps % 6 == 0 else 28)
 		else:
-			if stick != null:
-				if stick.tap and not stick.turned:  # a tap on the knob: back to sweeping by itself
-					sim.gear.wheel_on = false
-					buzz(20)
-				store()
 			press = null
 			drag_at = null
-			stick = null
-			sim.stick = null
-			sim.release()
+			if sim.stick != null:
+				sim.drop_stick()
+			else:
+				sim.release()
 	elif e is InputEventScreenTouch and e.pressed and e.index > 0:  # a second finger, while the first is aiming
 		if not paused and not sim.picking and open == 0:
 			sim.tap_cap(view.to_local(e.position))
-	elif e is InputEventMouseMotion and (press != null or stick != null) and not sim.picking:
+	elif e is InputEventMouseMotion and press != null and not sim.picking:
 		var p: Vector2 = view.to_local(e.position)
-		if sim.gear.aim == "stick":
-			_steer_to(p)
+		if sim.stick != null:
+			_turn(p)
 			return
 		if sim.held == null:
 			if p.distance_to(press) < 9:

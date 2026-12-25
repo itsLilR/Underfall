@@ -503,10 +503,6 @@ func _words(ci: CanvasItem) -> void:
 		var under: Vector2 = sim.cap_at() + Vector2(-150.0, sim.cam + 31.0)
 		ci.draw_string_outline(font, under, Data.POWERS[sim.cap.kind][0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
 		ci.draw_string(font, under, Data.POWERS[sim.cap.kind][0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
-	if sim.steered() and not sim.warping:
-		var over: Vector2 = sim.stick_at + Vector2(-150.0, sim.cam - 24.0)
-		ci.draw_string_outline(font, over, "Tap the knob for auto", HORIZONTAL_ALIGNMENT_CENTER, 300, 10, 4, Color(0.08, 0.05, 0.08, 0.85))
-		ci.draw_string(font, over, "Tap the knob for auto", HORIZONTAL_ALIGNMENT_CENTER, 300, 10, Color(1, 1, 1, 0.8))
 	_floating(ci)
 
 func _top(ci: CanvasItem) -> void:
@@ -531,15 +527,14 @@ func _top(ci: CanvasItem) -> void:
 		var from_: Vector2 = sim.stick_at + Vector2(0, sim.cam)
 		var back := Color(0, 0, 0, 0.4 if held else 0.3)
 		for side in [-1.0, 1.0]:
-			ci.draw_circle(from_ + Vector2(36.0 * side, 0), 17.0, back)
-		ci.draw_rect(Rect2(from_ - Vector2(36, 17), Vector2(72, 34)), back)
+			ci.draw_circle(from_ + Vector2(Sim.STICK_R * side, 0), 17.0, back)
+		ci.draw_rect(Rect2(from_ - Vector2(Sim.STICK_R, 17), Vector2(Sim.STICK_R * 2, 34)), back)
 		for side in [-1.0, 1.0]:
-			var tip := from_ + Vector2(47.0 * side, 0)
+			var tip := from_ + Vector2((Sim.STICK_R + 11.0) * side, 0)
 			ci.draw_polyline(PackedVector2Array([tip + Vector2(-6 * side, -6), tip, tip + Vector2(-6 * side, 6)]), Color(1, 1, 1, 0.55), 2.0, true)
-		var turned: bool = sim.gear.wheel_on
-		var knob := from_ + Vector2(sim.gear.wheel / Sim.STICK_MOST * Sim.STICK_R if turned else 0.0, 0)
-		ci.draw_circle(knob, 15.0, Color(1, 0.86, 0.68, 0.85 if held or turned else 0.55))
-		if held and turned:  # the crosshair it steers
+		var knob := from_ + Vector2(sim.stick.angle / Sim.STICK_MOST * Sim.STICK_R if held else 0.0, 0)
+		ci.draw_circle(knob, 15.0, Color(1, 0.86, 0.68, 0.85 if held else 0.55))
+		if held:  # the crosshair it steers
 			var aim := sim.glide
 			ci.draw_arc(aim, 9.0, 0, TAU, 24, Color.WHITE, 1.5, true)
 			for k in 4:

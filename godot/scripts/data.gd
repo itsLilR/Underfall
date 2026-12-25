@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.7.0"
-const NEWS := ["Save to a file and load from a file", "The joystick stays where you turn it; tap the knob for auto sweep", "Less stutter when a perk pop-up opens"]
+const VER := "2.7.1"
+const NEWS := ["Wider joystick: let go and the beam sweeps by itself", "Drag your finger anywhere else to aim", "Fixed the shaky aim at the far ends"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

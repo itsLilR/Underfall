@@ -247,12 +247,7 @@ static func pace(s: Sim) -> int:
 
 static func maxed(s: Sim) -> bool:
 	## this dive has all the boost one dive can give
-	return Sim.gain(s.front) >= Sim.BOOST
-
-const SLOW := 10  # metres a minute
+	return s.gain() >= Sim.BOOST
 
 static func recommend(s: Sim) -> bool:
-	return slow(s)
-
-static func slow(s: Sim) -> bool:
-	return s.front >= 300 and pace(s) >= 0 and pace(s) < SLOW
+	return maxed(s)

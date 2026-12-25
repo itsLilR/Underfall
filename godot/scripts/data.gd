@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "0.19.1"
-const NEWS := ["The game fills the whole screen", "End dive is recommended below 10 m a minute"]
+const VER := "0.19.2"
+const NEWS := ["Rock gets hard more slowly", "A new dive warps past the fast start", "Boost grows as digging slows: full at 25 m a minute"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

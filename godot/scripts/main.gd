@@ -114,7 +114,7 @@ func close() -> void:
 	open_screen(0)
 
 func open_screen(o: int) -> void:
-	if sim.picking or (open == 3 and haul != null):
+	if sim.picking or open == 11 or (open == 3 and haul != null):
 		return
 	if o == 10 and open != 0:
 		return
@@ -174,6 +174,49 @@ func end_dive() -> void:
 	set_paused(false)
 	open = 2
 	close()
+	store()
+	_warp_start()
+
+# ---- time warp: a new dive skips the part where the drill flies down ----
+const WARP_WINDOW := 600  # ticks between speed checks (10 s of digging)
+const WARP_MAX := 36000   # never skip more than 10 minutes of digging
+var warp_ticks := 0
+var warp_from := 0
+
+func _warp_start() -> void:
+	open_screen(0)
+	open = 11
+	warp_ticks = 0
+	warp_from = 0
+	sim.held = null
+	sim.quiet = true
+	sim.warping = true
+	ui.show_warp()
+
+## as many ticks as fit in a frame, until a window digs slower than Sim.FAST
+func _warp() -> void:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 30:
+		sim.step()
+		warp_ticks += 1
+		if warp_ticks % WARP_WINDOW == 0:
+			var pace := (sim.front - warp_from) * 3600 / WARP_WINDOW
+			warp_from = sim.front
+			if (pace < Sim.FAST and warp_ticks >= WARP_WINDOW * 2) or warp_ticks >= WARP_MAX:
+				_warp_end()
+				return
+	ui.warp_depth(sim.front)
+
+func _warp_end() -> void:
+	sim.quiet = false
+	sim.warping = false
+	sim.txt = []
+	sim.banner_text = "%d m" % sim.front
+	sim.note = "Warped ahead"
+	sim.banner = 110
+	open = 0
+	ui.close_screen()
+	ui.paint_nav()
 	store()
 
 # ---- sound and buzz ----
@@ -292,6 +335,9 @@ func restart() -> void:
 
 # ---- loop ----
 func _process(delta: float) -> void:
+	if open == 11:
+		_warp()
+		return
 	var ms := delta * 1000.0
 	var running := not paused and open in [0, 2, 4, 5, 6]
 	acc = minf(50 * sim.speed, acc + ms * sim.speed) if running else 0.0

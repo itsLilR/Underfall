@@ -400,7 +400,7 @@ func _live(delta: float) -> void:
 	if live_t < 0.5 or not refresh_screen.is_valid() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return
 	live_t = 0
-	var key := str([m.open, int(sim.gear.parts), int(sim.gear.sp), sim.gear.own, m.rdy, Sim.gain(sim.front), sim.scrap() if m.open == 2 else 0, Meta.recommend(sim)])
+	var key := str([m.open, int(sim.gear.parts), int(sim.gear.sp), sim.gear.own, m.rdy, sim.gain(), sim.scrap() if m.open == 2 else 0, Meta.recommend(sim)])
 	if key != live_key:
 		live_key = key
 		refresh_screen.call()
@@ -539,7 +539,7 @@ func show_gear() -> void:
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(sp)
-	var g := Sim.gain(sim.front)
+	var g := sim.gain()
 	var es := "Ending a dive gives a permanent boost."
 	if g >= Sim.BOOST:
 		es = "This dive has reached the most boost one dive can give."
@@ -549,14 +549,12 @@ func show_gear() -> void:
 		v.add_child(_end_notice())
 	else:
 		v.add_child(lbl(es, 13, SOFT, 400, 0, true))
-	v.add_child(go("End dive", "%s, %s" % ["+%s%% damage and gold" % _num(g) if g else "boost starts at 100 m", Meta.bolts(sim.scrap())], func(): m.open_screen(7), true, true))
+	v.add_child(go("End dive", "%s, %s" % ["+%s%% damage and gold" % _num(g) if g else "boost grows as you slow", Meta.bolts(sim.scrap())], func(): m.open_screen(7), true, true))
 	refresh_screen = show_gear
 
 ## shown above End dive once a new dive pays off: maximum boost reached, or digging has slowed
 func _end_notice() -> PanelContainer:
-	var why := "Digging has slowed to %d m a minute." % Meta.pace(sim)
-	if Meta.maxed(sim):
-		why = "Maximum boost reached (+%s%%)." % _num(Sim.BOOST)
+	var why := "Maximum boost reached (+%s%%)." % _num(Sim.BOOST)
 	var t := vbox(2)
 	add(t, [lbl("End dive recommended", 15, GOLD, 600), lbl(why, 13, INK, 500, 0, true)])
 	var p := PanelContainer.new()
@@ -1025,14 +1023,25 @@ func _card(inner: Control) -> PanelContainer:
 	p.add_child(inner)
 	return p
 
+var warp_l: Label
+
+func show_warp() -> void:
+	var v := _cover(8)
+	_title(v, "Warping")
+	warp_l = lbl("0 m", 24, GOLD, 600, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(warp_l)
+
+func warp_depth(m_: int) -> void:
+	warp_l.text = "%d m" % m_
+
 func show_end() -> void:
 	var v := _cover(11)
 	_title(v, "End this dive?")
-	var g := Sim.gain(sim.front)
+	var g := sim.gain()
 	var pw: float = sim.gear.pow
 	var boost := vbox()
 	add(boost, [lbl("+%s%% damage and gold" % _num(g) if g else "No boost yet", 22, GOLD, 600, HORIZONTAL_ALIGNMENT_CENTER, true),
-		lbl("For good%s. %s now.%s" % [", %s%% in total" % _num(roundf((pw + g) * 10) / 10) if pw else "", Meta.bolts(sim.scrap()), " This is the most one dive gives." if g >= Sim.BOOST else ""] if g else "It starts at 100 m and grows with depth. You still get %s." % Meta.bolts(sim.scrap()), 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true)])
+		lbl("For good%s. %s now.%s" % [", %s%% in total" % _num(roundf((pw + g) * 10) / 10) if pw else "", Meta.bolts(sim.scrap()), " This is the most one dive gives." if g >= Sim.BOOST else ""] if g else "It grows as digging slows, from 300 m down. You still get %s." % Meta.bolts(sim.scrap()), 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true)])
 	v.add_child(_card(boost))
 	var kl := vbox(4)
 	for r in [["Keep", "gear, bolts, skills, awards, boosts"], ["Start over", "depth, gold, weapon levels, perks"]]:
@@ -1047,9 +1056,7 @@ func show_end() -> void:
 	if sim.front < 300:
 		why = "It is early to stop. The first few hundred metres are the easy part."
 	elif Meta.maxed(sim):
-		why = "End dive recommended: maximum boost reached." if Meta.slow(sim) else "Maximum boost reached. Going deeper still digs, but adds no more boost."
-	elif Meta.slow(sim):
-		why = "End dive recommended: digging has slowed to %d m a minute." % pace
+		why = "End dive recommended: maximum boost reached."
 	v.add_child(lbl(why, 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
 	# hold for 1.1 s; letting go cancels
 	var hold := button(box(GO))

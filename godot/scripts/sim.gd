@@ -17,6 +17,8 @@ const UPT := 94.0
 const PICK := 2500.0
 const QUICK := 750.0
 const BOOST := 25.0
+const FAST := 500  # metres a minute: no boost above this, and a new dive is warped past it
+const SLOW := 25  # metres a minute: full boost
 const PERCH := [Vector2(-30, -2), Vector2(30, -2), Vector2(-46, -18), Vector2(46, -18), Vector2(-22, -27), Vector2(22, -27), Vector2(-50, 8), Vector2(50, 8), Vector2(-10, -40), Vector2(10, -40)]
 
 class Row:
@@ -61,6 +63,8 @@ var front := 0
 var charge := 0
 var over := 0
 var fast := 0
+var earned := 0.0  # boost this dive has earned by slowing down; never drops
+var warping := false
 var marks: Array[int] = []
 var tally := PackedFloat64Array([0, 0, 0, 0, 0, 0])
 var by := 0
@@ -174,7 +178,7 @@ func mult(r: int) -> float:
 	return 0.7 * pow(1.017, maxi(0, r))
 
 func tough(r: int) -> float:
-	return HP * pow(1.0235, maxi(0, r))
+	return HP * pow(1.022, maxi(0, r))
 
 func raw(i: int) -> float:
 	return Data.GUNS[i].b * pow(1.26, guns[i] - 1) * pow(2.0, int(guns[i] / 10)) * deep_x()
@@ -815,8 +819,13 @@ func buy(i: int, self_ := false) -> bool:
 	return true
 
 # ---- ending a dive ----
-static func gain(f: int) -> float:
-	return 0.0 if f < 100 else minf(BOOST, floorf(1.5 * pow(f / 100.0, 1.8)) / 10.0)
+static func boost_for(pace: int) -> float:
+	## grows as digging slows, from nothing at FAST to all of it at SLOW
+	var k := log(float(FAST) / maxi(pace, SLOW)) / log(float(FAST) / SLOW)
+	return clampf(floorf(pow(maxf(k, 0.0), 3) * BOOST * 10 + 0.001) / 10.0, 0.0, BOOST)  # cubed: stopping early pays little
+
+func gain() -> float:
+	return earned
 
 func scrap() -> int:
 	return front / 2
@@ -825,7 +834,7 @@ func end_dive() -> void:
 	if front >= 50:
 		stat("dives")
 	gear.parts += scrap()
-	var g := gain(front)
+	var g := gain()
 	gear.pow = roundf((float(gear.pow) + g) * 10) / 10.0
 	have = {}
 	var start: int = Data.HS[sk("h3")]
@@ -857,6 +866,7 @@ func end_dive() -> void:
 	stream = []
 	marks.clear()
 	fast = 0
+	earned = 0
 	tally.fill(0)
 	ship.x = 150.0
 	ship.y = -90.0
@@ -928,6 +938,8 @@ func step() -> void:
 			marks.pop_front()
 		if marks.size() == 7:
 			fast = maxi(fast, marks[6] - marks[0])
+			if front >= 300:
+				earned = maxf(earned, boost_for(marks[6] - marks[0]))
 	for r in range(maxi(0, front - 20), front + 46):
 		var q := row(r)
 		for c in C:
@@ -957,7 +969,7 @@ func step() -> void:
 	_projectiles()
 	_pickups()
 	_effects()
-	if gear.auto:
+	if gear.auto or warping:
 		var b := target()
 		if ore < price(b):
 			up_t = 0
@@ -978,7 +990,7 @@ func step() -> void:
 		rush = 1
 	if held != null and tick % 60 == 0:
 		stat("slam")
-	if xp >= need() and not picking and (not quiet or gear.pick):
+	if xp >= need() and not picking and (not quiet or gear.pick or warping):
 		deal()
 
 func _advance() -> void:
@@ -1182,7 +1194,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally)}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally)}
 	return d
 
 func from_save(q: Dictionary) -> void:
@@ -1204,6 +1216,8 @@ func from_save(q: Dictionary) -> void:
 		charge = int(was.charge)
 		cr = int(was.get("cr", 0))
 		fast = int(was.get("fast", 0))
+		# a dive saved before 0.19.2 keeps the boost its depth had earned
+		earned = float(was.get("boost", 0.0 if front < 100 else minf(BOOST, floorf(1.5 * pow(front / 100.0, 1.8)) / 10.0)))
 		guns = was.g.map(func(v): return int(v))
 		have = was.get("have", {})
 		var dm: Array = was.get("dmg", [])

@@ -4,7 +4,8 @@ extends Control
 ## It works in a 360 x 768 space (CSS pixels on a phone) and is scaled onto the 300 x 640 game.
 
 const WD := 360.0
-const HT := 768.0
+var HT := 768.0  # taller on a screen longer than 300:640, see main.gd
+var TOP := 0.0  # half the extra height: keeps the top clear of the camera
 const INK := Color("fdf1dc")
 const SOFT := Color("b9b0ad")
 const PANEL := Color("2c1f29")
@@ -212,6 +213,8 @@ func setup(main: Node) -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hud)
 	_top()
+	for c in hud.get_children():
+		c.position.y += TOP
 	_bottom()
 	_toast_build()
 	_nav()
@@ -435,7 +438,7 @@ func tell(small: String, title: String, text: String, col: Color, path: String, 
 	toast_do = act
 	toast_t = secs
 	toast.visible = true
-	at(toast, 12, 84, 336, 0)
+	at(toast, 12, 84 + TOP, 336, 0)
 
 func hide_toast() -> void:
 	toast.visible = false
@@ -455,9 +458,9 @@ func _sheet(gap: int, pad := Vector4(12, 18, 12, 14)) -> VBoxContainer:
 	screen.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(screen)
 	move_child(screen, nav.get_index())
-	at(screen, 0, 0, WD, HT - 64)
+	at(screen, 0, 0, WD, HT - 62)  # tucks under the bottom bar, so no hairline of the dig shows
 	var v := vbox(gap)
-	screen.add_child(at(v, pad.x, pad.y, WD - pad.x - pad.z, HT - 64 - pad.y - pad.w))
+	screen.add_child(at(v, pad.x, pad.y + TOP, WD - pad.x - pad.z, HT - 64 - pad.y - pad.w - TOP))
 	return v
 
 ## a pop-up over everything, its content centred
@@ -469,7 +472,7 @@ func _cover(gap := 14) -> VBoxContainer:
 	at(screen, 0, 0, WD, HT)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	screen.add_child(at(sc, 22, 22, WD - 44, HT - 44))
+	screen.add_child(at(sc, 22, 22 + TOP, WD - 44, HT - 44 - TOP))
 	var v := vbox(gap)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1044,7 +1047,7 @@ func show_end() -> void:
 	if sim.front < 300:
 		why = "It is early to stop. The first few hundred metres are the easy part."
 	elif Meta.maxed(sim):
-		why = "End dive recommended: maximum boost reached."
+		why = "End dive recommended: maximum boost reached." if Meta.slow(sim) else "Maximum boost reached. Going deeper still digs, but adds no more boost."
 	elif Meta.slow(sim):
 		why = "End dive recommended: digging has slowed to %d m a minute." % pace
 	v.add_child(lbl(why, 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))

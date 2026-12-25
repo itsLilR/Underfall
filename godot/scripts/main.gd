@@ -40,6 +40,7 @@ func _ready() -> void:
 	add_child(sfx)
 	add_child(layer_)
 	layer_.add_child(ui)
+	_fill_screen()
 	ui.setup(self)
 	sfx.on = bool(sim.gear.snd)
 	sim.sound.connect(sfx.ping)
@@ -54,6 +55,16 @@ func _ready() -> void:
 		up.check()
 	if was > 1.0 / 12:
 		_away(was)
+
+## A screen longer than the 300 x 640 game would show black bars: use the whole height instead.
+## The extra goes under the bottom bar and buttons, which move down to the true bottom.
+func _fill_screen() -> void:
+	var s := Vector2(DisplayServer.window_get_size())
+	if s.y * 300.0 <= s.x * 640.0:
+		return
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP_WIDTH
+	ui.HT = 360.0 * s.y / s.x
+	ui.TOP = floorf((ui.HT - 768.0) / 2.0)
 
 ## returns the hours since the save was written
 func _load() -> float:

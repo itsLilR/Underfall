@@ -11,6 +11,7 @@ const SHOCK := 1.5
 const DRONE_T := 22
 const AIMED := 1.8
 const BOSS_EVERY := 500  # metres between boss rocks
+const BOSS_PAST := 250  # metres past a warped-to boss before the skipped depth pays out
 const BOSS_ROWS := 6
 const BOSS_C0 := 6       # the columns it covers, wide enough to stop the drill
 const BOSS_C1 := 28
@@ -18,6 +19,8 @@ const BOSS_TOUGH := 1.5  # its health, against the same patch of plain rock
 var boss_done := 0       # no boss rock starts at or above this depth: broken, or warped past
 var boss_at := 0         # the one taking damage, and what it has left
 var boss_hp := 0.0
+var start_boss := 0      # the boss this dive warped to, 0 after an ordinary warp
+var skip_m := 0          # metres that warp gave away, paying nothing until BOSS_PAST beyond the boss
 var rock0 := 0           # rocks broken before this dive; -1 if the save did not say
 const DRAG_EASE := 0.08  # how much of the way to the finger the aim moves each tick
 const DRAG_STEP := 4.0   # and never more than this far, so a fast swipe is followed, not jumped to
@@ -61,7 +64,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "boss_best": 0, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -370,6 +373,9 @@ func _boss_hit(c: int, r: int, p: float) -> void:
 	if boss_at != r0:
 		boss_at = r0
 		boss_hp = boss_max(r0)
+		# what the next warp hands back if this is the deepest boss the dive meets
+		if r0 > int(gear.boss.get("r0", 0)):
+			gear.boss = {"r0": r0, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 	p = minf(p, boss_max(r0) * 0.02)  # even a huge hit takes a moment to wear it down
 	tally[by] += minf(p, boss_hp)
 	boss_hp -= p
@@ -386,13 +392,15 @@ func _boss_break(r0: int) -> void:
 			if q.t[c] == 6:
 				q.t[c] = 0
 				q.h[c] = 0
-	var points := 1 + r0 / BOSS_EVERY
+	# a boss broken before pays bolts only
+	var points := 1 + r0 / BOSS_EVERY if r0 > int(gear.boss_best) else 0
+	gear.boss_best = maxi(int(gear.boss_best), r0)
 	var parts := r0 / 20
 	gear.sp = int(gear.sp) + points
 	gear.parts += parts
 	banner = 140
 	banner_text = "Boss broken"
-	note = "+%d skill points, +%d bolts" % [points, parts]
+	note = "+%d skill points, +%d bolts" % [points, parts] if points else "+%d bolts" % parts
 	shake = 14
 	var at := Vector2(150, (r0 + BOSS_ROWS / 2.0) * CS)
 	rings.append({"x": at.x, "y": at.y, "r": 10.0, "m": 160.0, "c": Color8(255, 150, 230), "f": true})
@@ -916,12 +924,37 @@ func warp_note() -> void:
 	warp_add = 0
 	gear.warp = {"front": reached, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 
+## straight to the deepest boss of the last dive, with what you had when you met it
+func boss_jump() -> bool:
+	var w: Dictionary = gear.boss_warp
+	var r0 := int(w.get("r0", 0))
+	if r0 < BOSS_EVERY:
+		return false
+	var usual := int(gear.warp.get("front", 0))  # how far an ordinary warp would have paid for
+	if usual:
+		usual += sk("a5") * 20
+	usual = mini(usual, r0)
+	_land(w, r0)
+	gear.boss = w.duplicate(true)
+	gear.sp = int(gear.sp) + points_at(usual)
+	start_boss = r0
+	skip_m = r0 - usual
+	boss_done = r0 - 1
+	boss_at = 0
+	rock0 = int(gear.st.rock)
+	return true
+
 func warp_jump() -> bool:
 	var w: Dictionary = gear.warp
 	if int(w.get("front", 0)) <= 0:
 		return false
 	warp_add = sk("a5") * 20
-	front = int(w.front) + warp_add
+	_land(w, int(w.front) + warp_add)
+	gear.sp = int(gear.sp) + points_at(front)
+	return true
+
+func _land(w: Dictionary, depth: int) -> void:
+	front = depth
 	ore = float(w.ore)
 	xp = float(w.xp)
 	lvl = int(w.lvl)
@@ -935,13 +968,11 @@ func warp_jump() -> bool:
 	layer = front / Data.LAY
 	ship.y = front * CS - 96
 	cam = front * CS - 224
-	gear.sp = int(gear.sp) + points_at(front)
 	gear.best = maxi(int(gear.best), front)
 	stat("m", front)
-	return true
 
 func scrap() -> int:
-	return int(front / 2 * (1.0 + 0.25 * pc(3, 4)) * (1.0 + 0.1 * sk("h5")))
+	return int((front - skip_m) / 2 * (1.0 + 0.25 * pc(3, 4)) * (1.0 + 0.1 * sk("h5")))
 
 func end_dive() -> void:
 	if front >= 50:
@@ -956,6 +987,10 @@ func end_dive() -> void:
 	have = {}
 	boss_done = 0
 	boss_at = 0
+	gear.boss_warp = gear.boss
+	gear.boss = {}
+	start_boss = 0
+	skip_m = 0
 	rock0 = int(gear.st.rock)
 	var start: int = Data.HS[sk("h3")]
 	guns = [start, start, start, start]
@@ -1052,7 +1087,8 @@ func step() -> void:
 		_advance()
 	if tick % 12 == 0:
 		support()
-	if tick % 600 == 0:
+	# the fight a warp opens with is not the drill slowing down
+	if tick % 600 == 0 and start_boss <= boss_done:
 		marks.append(front)
 		if marks.size() > MARKS:
 			marks.pop_front()
@@ -1135,6 +1171,12 @@ func _advance() -> void:
 			_play(pit(13), 0.5, 0.07, "sine")
 		stat("m", f - front)
 		front = f
+		if skip_m and front >= start_boss + BOSS_PAST:
+			var owed := points_at(start_boss) - points_at(start_boss - skip_m)
+			skip_m = 0
+			if owed:
+				gear.sp = int(gear.sp) + owed
+				txt.append({"x": clampf(ship.x, 80, 220), "y": ship.y + 90, "l": 140, "s": "+%d skill points" % owed, "c": Color("e3c6ff"), "big": true})
 		gear.best = maxi(int(gear.best), front)
 		var L := front / Data.LAY
 		if L > layer:
@@ -1323,7 +1365,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp], "rock0": rock0}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp], "rock0": rock0, "skip": [start_boss, skip_m]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -1395,6 +1437,9 @@ func from_save(q: Dictionary) -> void:
 		boss_at = int(bs[1])
 		boss_hp = float(bs[2])
 		rock0 = int(was.get("rock0", -1))
+		var sm: Array = was.get("skip", [0, 0])
+		start_boss = int(sm[0])
+		skip_m = int(sm[1])
 		want = ship.x
 		_unpack_rock(was.get("rock", []))
 		layer = front / Data.LAY

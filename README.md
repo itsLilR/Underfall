@@ -19,11 +19,11 @@
 | 🪨 | **Endless digging** | The ship digs by itself; tap to fire harder, drag to aim while the drill holds still |
 | ⚡ | **Four weapons** | Laser, arc lightning, mortars and drones |
 | 🎴 | **Perks** | Collect XP and pick one of three, for this dive |
-| 🟣 | **Boss rocks** | A big shared-health rock every 500 m. Breaking it pays skill points and bolts |
+| 🟣 | **Boss rocks** | A big shared-health rock every 500 m. Breaking a new one pays skill points and bolts; a repeat pays bolts |
 | 🌳 | **Skill tree** | Points from depth, kept for good. A skill opens once everything linked above it is learned. The tree scrolls |
 | 🛡️ | **Gear** | Drill, hull, core and engine pieces, five of each to find, levelled with bolts |
 | 🔁 | **Dives** | End one for bolts and a permanent boost, which is largest once digging slows to 10 m a minute, averaged over 3 minutes. Reaching that also moves the hard rock 150 m deeper |
-| ⏩ | **Warp** | A new dive skips the very fast start behind a 5 second warp |
+| ⏩ | **Warp** | A new dive warps to the last boss rock you reached, with the upgrades you had then. The skipped depth pays out once you drill 250 m past it |
 | 📋 | **Dive summary** | Depth, rocks, bolts and boost after each dive, next to the last one |
 | ⏯️ | **Pause and speed** | Pause screen, ×2 speed, and ×3 once Deep core is level 5 |
 | 🏆 | **Achievements** | Endless tiers that pay bolts or skill points, including full-boost dives, Deep core and gear levels |

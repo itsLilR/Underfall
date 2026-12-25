@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.1.0"
-const NEWS := ["A boss rock every 500 m, with skill points and bolts for breaking it", "A summary after each dive, next to your last one"]
+const VER := "2.2.0"
+const NEWS := ["The warp stops at the last boss you reached, with the upgrades you had then", "A boss you have broken before pays bolts only"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

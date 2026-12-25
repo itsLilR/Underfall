@@ -203,7 +203,9 @@ func _warp_start() -> void:
 	sim.warping = true
 	warp_s = 0.0
 	warp_done = false
-	warp_jumped = sim.warp_jump()
+	# a boss from last dive is where the warp stops: nothing to dig behind the screen
+	warp_done = sim.boss_jump()
+	warp_jumped = warp_done or sim.warp_jump()
 	warp_from = sim.front
 	ui.show_warp()
 
@@ -228,8 +230,9 @@ func _warp(delta: float) -> void:
 func _warp_end() -> void:
 	sim.quiet = false
 	sim.warping = false
-	sim.warp_done_at()
-	sim.warp_note()
+	if not sim.start_boss:  # a boss warp leaves the ordinary warp's record alone
+		sim.warp_done_at()
+		sim.warp_note()
 	chord(4, 0.06)
 	buzz(60)
 	sim.txt = []

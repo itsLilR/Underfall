@@ -551,9 +551,9 @@ func show_gear() -> void:
 
 ## shown above End dive once a new dive pays off: maximum boost reached, or digging has slowed
 func _end_notice() -> PanelContainer:
-	var why := "Speed is down to %d m a minute. Your fastest this dive was %d. Ending is recommended below %d." % [Meta.pace(sim), sim.fast, ceili(sim.fast * 0.35)]
+	var why := "Digging has slowed to %d m a minute." % Meta.pace(sim)
 	if Meta.maxed(sim):
-		why = "This dive has given all the boost it can, +%s%%. Going deeper only adds bolts." % _num(Sim.BOOST)
+		why = "Maximum boost reached (+%s%%)." % _num(Sim.BOOST)
 	var t := vbox(2)
 	add(t, [lbl("End dive recommended", 15, GOLD, 600), lbl(why, 13, INK, 500, 0, true)])
 	var p := PanelContainer.new()
@@ -1039,14 +1039,14 @@ func show_end() -> void:
 	v.add_child(_card(kl))
 	_damage_rows(v, true)
 	var pace := Meta.pace(sim)
-	var t := "" if pace < 0 else "You dig %d m a minute now. Your fastest this dive was %d. " % [pace, sim.fast]
+	var t := "" if pace < 0 else "You dig %d m a minute now. " % pace
 	var why := t + ("That is still a good speed, so there is no hurry." if t != "" else "Worth doing once digging takes much longer than it did at the start.")
 	if sim.front < 300:
 		why = "It is early to stop. The first few hundred metres are the easy part."
 	elif Meta.maxed(sim):
-		why = "This dive has given all the boost it can. A new dive starts fast again."
+		why = "End dive recommended: maximum boost reached."
 	elif Meta.slow(sim):
-		why = t + "That is slow: a new dive goes fast again and earns skill points quicker."
+		why = "End dive recommended: digging has slowed to %d m a minute." % pace
 	v.add_child(lbl(why, 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
 	# hold for 1.1 s; letting go cancels
 	var hold := button(box(GO))

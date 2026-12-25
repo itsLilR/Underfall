@@ -404,33 +404,44 @@ func _sprite(ci: CanvasItem, art: Array, mid: Vector2, flat = null) -> void:
 			if ink != null:
 				ci.draw_rect(Rect2(from_ + Vector2(x, y) * Data.BOSS_PIX, Vector2.ONE * Data.BOSS_PIX), ink if flat == null else flat)
 
+## a square block centred on a point
+func _block(ci: CanvasItem, at: Vector2, size: float, col: Color) -> void:
+	ci.draw_rect(Rect2(at - Vector2(size, size) / 2.0, Vector2(size, size)), col)
+
+## everything is built from the same square blocks as the head; the hitbox is these blocks
 func _creature(ci: CanvasItem, kind: int, at: Vector2) -> void:
+	var hot: bool = sim.boss_hot
+	var px := Data.BOSS_PIX
 	if kind == 1:  # the worm trails its body behind it
 		for i in range(5, 0, -1):
-			var seg := sim.boss_spot(i * 22) + Vector2(0, sin(sim.tick * 0.12 + i) * 4.0)
-			var rad := 20.0 - i * 2.4
-			ci.draw_circle(seg, rad + 2.0, BOSS_INK.d)
-			ci.draw_circle(seg, rad, BOSS_INK.O if i % 2 else BOSS_INK.o)
-	var hot: bool = sim.boss_hot
-	if hot:  # a white rim round the body while the aim is on it
+			var seg := sim.worm_at(i)
+			var reach := Sim.worm_reach(i)
+			var n := int(reach / px)
+			for y in range(-n, n + 1):
+				for x in range(-n, n + 1):
+					var far := Vector2(x, y).length() * px
+					if far <= reach:
+						var col: Color = BOSS_INK.d if far > reach - px else (BOSS_INK.O if i % 2 else BOSS_INK.o)
+						_block(ci, seg + Vector2(x, y) * px, px, col)
+	if hot:  # a white rim round the head while a laser is on it
 		for d in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
 			_sprite(ci, Data.BOSS_ART[kind], at + d, Color.WHITE)
 	_sprite(ci, Data.BOSS_ART[kind], at)
 	# its glowing core
 	var beat := 0.5 + 0.5 * sin(sim.tick * 0.18)
 	var core: Color = [Color("ff4fd8"), Color("fff27a"), Color("ff4a5c")][kind]
-	ci.draw_circle(at, 7.0 + beat * 2.0, Color(core.r, core.g, core.b, 0.35))
-	ci.draw_circle(at, 4.5, core)
-	ci.draw_circle(at, 1.8 + beat, Color.WHITE)
+	_block(ci, at, px * 4 + beat * 2.0, Color(core.r, core.g, core.b, 0.35))
+	_block(ci, at, px * 3, core)
+	_block(ci, at, px * (1.0 + beat * 0.5), Color.WHITE)
 	if hot:
-		ci.draw_arc(at, 14.0 + beat * 3.0, 0, TAU, 32, Color.WHITE, 2.0)
 		for i in 4:
-			var a := sim.tick * 0.2 + i * TAU / 4
-			ci.draw_line(at + Vector2(cos(a), sin(a)) * 18.0, at + Vector2(cos(a), sin(a)) * 25.0, core, 2.0)
+			var d := Vector2.from_angle(i * TAU / 4)
+			_block(ci, at + d * (17.0 + beat * 3.0), px, Color.WHITE)
+			_block(ci, at + d * (23.0 + beat * 3.0), px, core)
 	else:
-		var a0 := sim.tick * 0.05
-		for i in 3:
-			ci.draw_arc(at, 13.0, a0 + i * TAU / 3, a0 + i * TAU / 3 + 0.9, 8, Color(1, 1, 1, 0.55), 1.5)
+		for i in 4:  # four blocks stepping round it
+			var d := Vector2.from_angle(int(sim.tick / 6) * TAU / 16 + i * TAU / 4)
+			_block(ci, at + (d * 14.0 / px).round() * px, px, Color(1, 1, 1, 0.6))
 
 ## each boss rock in sight: its creature, its name and what it has left
 func _boss(ci: CanvasItem) -> void:

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.6.1"
-const NEWS := ["The joystick now just goes left and right, swinging your beam", "Fixed: deep rock and the damage screen showing infinity", "Deep core now says it unlocks x3 speed"]
+const VER := "2.6.2"
+const NEWS := ["Bosses are blocky all over, and your laser stops on them instead of passing through"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

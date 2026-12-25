@@ -35,7 +35,9 @@ var boss_done := 0       # no boss rock starts at or above this depth: broken, o
 var boss_at := 0         # the one taking damage, and what it has left
 var boss_hp := 0.0
 var boss_t := 0          # ticks this fight has run; -1 if it began before fights were timed
-var boss_hot := false     # the aim is on the creature
+var boss_hot := false     # a laser is on the creature
+var stream_on := false    # one of the steady beams is stopping on it
+var tap_on := 0           # ticks a tapped beam that struck it is still showing
 var cap = null            # the capsule in the air: {kind, t, x}
 var cap_in := 75.0        # real seconds of digging until the next one
 var frenzy := 0
@@ -403,23 +405,67 @@ func boss_spot(back := 0) -> Vector2:
 	var r0 := boss_at if boss_at else (front + 2) / BOSS_EVERY * BOSS_EVERY
 	return Vector2(150.0 + 72.0 * sin(t * 0.018) + 16.0 * sin(t * 0.047), r0 * CS + BOSS_ROWS * CS * 0.45 + dip + 5.0 * sin(t * 0.07))
 
-## whether a point is on the creature's body
+## the middle of one of the worm's five body pieces, and how far its blocks reach
+func worm_at(i: int) -> Vector2:
+	return boss_spot(i * 22) + Vector2(0, sin(tick * 0.12 + i) * 4.0)
+
+static func worm_reach(i: int) -> float:
+	return 22.0 - i * 2.4
+
+var _mid := Vector2.ZERO
+var _segs := PackedVector2Array()
+var _box := Rect2()
+var _shaped := Vector3i(-1, -1, -1)
+
+## where the creature's parts are, worked out once a tick
+func _shape() -> void:
+	var now := Vector3i(tick, boss_t, boss_at)
+	if now == _shaped:
+		return
+	_shaped = now
+	_mid = boss_spot()
+	_segs = PackedVector2Array()
+	_box = Rect2(_mid - Vector2(48, 36), Vector2(96, 72))
+	if posmod(boss_at / BOSS_EVERY - 1, 3) == 1:
+		for i in range(1, 6):
+			var at := worm_at(i)
+			_segs.append(at)
+			_box = _box.merge(Rect2(at - Vector2(26, 26), Vector2(52, 52)))
+
+## whether a point is on one of the blocks the creature is drawn with
 func boss_touch(p: Vector2) -> bool:
-	var mid := boss_spot()
-	if p.distance_to(mid) <= 12.0:
+	_shape()
+	if not _box.has_point(p):  # nothing to check: keeps the beams cheap
+		return false
+	var mid := _mid
+	var px := Data.BOSS_PIX
+	if absf(p.x - mid.x) <= px * 1.5 and absf(p.y - mid.y) <= px * 1.5:  # the core
 		return true
 	var kind := posmod(boss_at / BOSS_EVERY - 1, 3)
 	var art: Array = Data.BOSS_ART[kind]
-	var cell_ := ((p - mid) / Data.BOSS_PIX + Vector2(art[0].length(), art.size()) / 2.0).floor()
-	for y in range(int(cell_.y) - 1, int(cell_.y) + 2):
-		for x in range(int(cell_.x) - 1, int(cell_.x) + 2):
-			if y >= 0 and y < art.size() and x >= 0 and x < art[0].length() and art[y][x] != ".":
-				return true
+	var at := ((p - mid) / px + Vector2(art[0].length(), art.size()) / 2.0).floor()
+	if at.y >= 0 and at.y < art.size() and at.x >= 0 and at.x < art[0].length() and art[int(at.y)][int(at.x)] != ".":
+		return true
 	if kind == 1:  # the worm's body counts too
 		for i in range(1, 6):
-			if p.distance_to(boss_spot(i * 22)) <= 22.0 - i * 2.4:
+			if ((p - _segs[i - 1]) / px).round().length() * px <= worm_reach(i):
 				return true
 	return false
+
+## a laser stops at the first block of the creature in its way
+func boss_cut(from_: Vector2, e: Dictionary) -> Dictionary:
+	if boss_at == 0 or warping:
+		return e
+	var line := Vector2(e.x, e.y) - from_
+	var long := line.length()
+	var dir := line / maxf(1.0, long)
+	var s := 10.0
+	while s <= long:
+		var p := from_ + dir * s
+		if boss_touch(p):
+			return {"x": p.x, "y": p.y, "ux": dir.x, "uy": dir.y, "o": e.o, "boss": true}
+		s += 2.0
+	return e
 
 func _boss_tick() -> void:
 	if warping:
@@ -440,8 +486,9 @@ func _boss_tick() -> void:
 			gear.boss = {"r0": r0, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 	if boss_t >= 0 and stop == 0:  # Time stop holds the clock and the creature
 		boss_t += 1
-	# the laser only counts when a finger put it there, by dragging or tapping: that is what makes a fight quick
-	boss_hot = (held != null or look != null) and boss_touch(glide)
+	# any laser touching it counts in full, aimed or not
+	boss_hot = stream_on or tap_on > 0
+	tap_on = maxi(0, tap_on - 1)
 	var full := boss_max(boss_at)
 	if boss_hot:
 		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0, 0)
@@ -815,7 +862,10 @@ func fire(x: float, y: float) -> void:
 	_play(520, 0.14, 0.06, "sine", 300)
 	var k := lances()
 	for q in k:
-		var e := meet(h, lane(q, k))
+		var o := lane(q, k)
+		var e := boss_cut(Vector2(ship.x - h.uy * o, ship.y + h.ux * o), meet(h, o))
+		if e.has("boss"):
+			tap_on = 16
 		beams.append({"x": e.x, "y": e.y, "l": 16, "w": 8.0, "o": e.o})
 		hit(e, 1)
 		if pc(0, 1):
@@ -929,7 +979,7 @@ func bore() -> void:
 	var k := lances()
 	var ends := fan(k) if k > 1 and at == null else []
 	var h: Dictionary = ends[floori(tick / 45.0) % k] if ends.size() else aim_rock(ray(tx, ty))
-	if boss_hot and not ends.size():
+	if (held != null or look != null) and boss_at and boss_touch(glide) and not ends.size():
 		var to := (Vector2(tx, ty) - Vector2(ship.x, ship.y)).normalized()
 		h = {"x": tx, "y": ty, "ux": to.x, "uy": to.y}
 	if ends.size() and not pinned:
@@ -943,10 +993,19 @@ func bore() -> void:
 		else:
 			turn(h.ux, h.uy, 0.14, 0.12)
 	stream.resize(k)
+	stream_on = false
 	for q in k:
 		var e: Dictionary = ends[q] if ends.size() else meet(h, lane(q, k))
+		var from_ := Vector2(ship.x - e.uy * e.o, ship.y + e.ux * e.o)
+		e = boss_cut(from_, e)
 		var o = stream[q]
 		stream[q] = {"x": o.x + (e.x - o.x) * 0.18, "y": o.y + (e.y - o.y) * 0.18, "o": e.o} if o != null else {"x": e.x, "y": e.y, "o": e.o}
+		var drawn := boss_cut(from_, stream[q])  # the easing must not sweep it through the creature
+		if e.has("boss"):
+			drawn = e
+		if drawn.has("boss"):
+			stream[q] = {"x": drawn.x, "y": drawn.y, "o": e.o}
+			stream_on = true
 		if tick % 6 == 0:
 			hit(e, (0.87 if sk("a4") else 0.58) * (AIMED * (1 + 0.1 * sk("b2")) * (1.4 if pc(1, 2) else 1.0) if held != null else 1.0))
 	if tick % (30 if n("storm") else 45) == 0 or (held != null and pc(1, 1) and tick % 24 == 0 and h.has("c")):

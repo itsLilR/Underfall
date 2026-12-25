@@ -18,7 +18,7 @@ const PICK := 2500.0
 const QUICK := 750.0
 const BOOST := 25.0
 const FAST := 500  # metres a minute: no boost above this, and a new dive is warped past it
-const SLOW := 25  # metres a minute: full boost
+const SLOW := 20  # metres a minute: full boost
 const PERCH := [Vector2(-30, -2), Vector2(30, -2), Vector2(-46, -18), Vector2(46, -18), Vector2(-22, -27), Vector2(22, -27), Vector2(-50, 8), Vector2(50, 8), Vector2(-10, -40), Vector2(10, -40)]
 
 class Row:

@@ -409,6 +409,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			if paused or sim.picking or open != 0:
 				return
 			var p: Vector2 = view.to_local(e.position)
+			if sim.tap_cap(p):  # a tap on a capsule takes it and leaves the aim alone
+				return
 			press = p
 			drag_at = null
 			touched = true
@@ -418,6 +420,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			press = null
 			drag_at = null
 			sim.release()
+	elif e is InputEventScreenTouch and e.pressed and e.index > 0:  # a second finger, while the first is aiming
+		if not paused and not sim.picking and open == 0:
+			sim.tap_cap(view.to_local(e.position))
 	elif e is InputEventMouseMotion and press != null and not sim.picking:
 		var p: Vector2 = view.to_local(e.position)
 		if sim.held == null:

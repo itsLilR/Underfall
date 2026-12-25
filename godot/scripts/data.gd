@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.4.1"
-const NEWS := ["Bosses float free: aim anywhere on the creature to hit it"]
+const VER := "2.5.0"
+const NEWS := ["Power-ups: tap the floating capsule for Frenzy, Drone swarm, Big bang or Time stop"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -55,6 +55,14 @@ const EYE := [
 const BOSS_ART := [CRAB, WORM, EYE]
 
 const OX := -3.0
+
+## power-ups: name, what it says on use, colour, 9x9 icon ("." is clear)
+const POWERS := [
+	["Frenzy", "All damage x2", Color("ff6a4d"), ["....##...", "...##....", "..##.....", ".#####...", "...##....", "..##.....", "..#......", ".#.......", "........."]],
+	["Drone swarm", "4 extra drones", Color("9fd04f"), [".........", "##.....##", ".#.....#.", "..#####..", "..#.#.#..", "..#####..", "...#.#...", ".........", "........."]],
+	["Big bang", "Boom", Color("ffb84d"), ["....#....", ".#..#..#.", "..#.#.#..", "...###...", "####.####", "...###...", "..#.#.#..", ".#..#..#.", "....#...."]],
+	["Time stop", "Boss clock frozen", Color("8ff5ff"), [".#######.", "..#...#..", "..#...#..", "...###...", "....#....", "...#.#...", "..#.#.#..", "..#####..", ".#######."]],
+]
 
 const LAYERS := [["Rust shelf", 10.0], ["Cobalt deep", 222.0], ["Moss vault", 165.0], ["Rose quartz", 322.0], ["Amber root", 34.0]]
 const LAY := 100

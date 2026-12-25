@@ -10,6 +10,11 @@ const HP := 12.0
 const SHOCK := 1.5
 const DRONE_T := 22
 const AIMED := 1.8
+const POW_STAYS := 8.0    # real seconds a capsule floats before it is gone
+const POW_AUTO := 5.0     # and how long auto play leaves it for you to tap
+const FRENZY := 600       # ticks each power-up lasts
+const SWARM := 720
+const STOP := 480
 const BOSS_EVERY := 500  # metres between boss rocks
 const BOSS_QUICK := 30.0  # seconds a fight takes with the aim on its weak spot throughout,
 const BOSS_LONG := 60.0   # and with no aim on it at all
@@ -25,6 +30,14 @@ var boss_at := 0         # the one taking damage, and what it has left
 var boss_hp := 0.0
 var boss_t := 0          # ticks this fight has run; -1 if it began before fights were timed
 var boss_hot := false     # the aim is on the creature
+var cap = null            # the capsule in the air: {kind, t, x}
+var cap_in := 75.0        # real seconds of digging until the next one
+var frenzy := 0
+var swarm := 0
+var stop := 0
+var boss_pow := false     # a power-up helped this fight, so it sets no best time
+var boss_cap := false     # this fight has had its capsule
+var fight_s := 0.0
 var start_boss := 0      # the boss this dive warped to, 0 after an ordinary warp
 var skip_m := 0          # metres that warp gave away, paying nothing until BOSS_PAST beyond the boss
 var rock0 := 0           # rocks broken before this dive; -1 if the save did not say
@@ -230,7 +243,7 @@ func lances(t := -1) -> int:
 	return (2 * t if t else 1) + pc(0, 3)
 
 func drones() -> int:
-	return 2 + n("drone") + bay() + pc(2, 4)
+	return 2 + n("drone") + bay() + pc(2, 4) + (4 if swarm else 0)
 
 func upt() -> float:
 	return UPT / (1.0 + 0.15 * sk("a3"))
@@ -410,15 +423,18 @@ func _boss_tick() -> void:
 		boss_at = r0
 		boss_hp = boss_max(r0)
 		boss_t = 0
+		boss_pow = frenzy > 0
+		boss_cap = false
+		fight_s = 0.0
 		# what the next warp hands back if this is the deepest boss the dive meets
 		if r0 > int(gear.boss.get("r0", 0)):
 			gear.boss = {"r0": r0, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
-	if boss_t >= 0:
+	if boss_t >= 0 and stop == 0:  # Time stop holds the clock and the creature
 		boss_t += 1
 	# only a dragged aim counts, so it takes a finger on the creature to be quick
 	boss_hot = held != null and boss_touch(glide)
 	var full := boss_max(boss_at)
-	var per_s := full / (BOSS_QUICK if boss_hot else BOSS_LONG)
+	var per_s := full / (BOSS_QUICK if boss_hot else BOSS_LONG) * (2.0 if frenzy else 1.0)
 	boss_hp -= per_s / 60.0
 	if boss_hot:
 		tally[0] += per_s / 60.0
@@ -436,7 +452,8 @@ func _boss_break(r0: int) -> void:
 	boss_hot = false
 	var at := boss_spot()  # read before the fight is put away
 	var won := boss_limit() > 0
-	if boss_t >= 0:
+	stop = 0
+	if boss_t >= 0 and not boss_pow:
 		var best := int(gear.boss_clock.get(str(r0), 0))
 		gear.boss_clock[str(r0)] = mini(best, boss_t) if best else boss_t
 	boss_done = r0 + BOSS_ROWS - 1
@@ -462,6 +479,8 @@ func dmg(c: int, r: int, p: float) -> void:
 	if not solid(c, r):
 		return
 	var q := row(r)
+	if frenzy:
+		p *= 2.0
 	tally[by] += maxf(0, minf(p, q.h[c]))
 	q.f[c] = 6
 	q.h[c] -= p
@@ -488,6 +507,87 @@ func release() -> void:
 	if held != null:
 		look = {"x": glide.x, "y": glide.y, "t": 40}  # stays where the aim got to
 		held = null
+
+# ---- power-ups ----
+## where the capsule is on the screen: drifting down as it runs out
+func cap_at() -> Vector2:
+	return Vector2(cap.x + 24.0 * sin(cap.t * 1.7), 150.0 + cap.t / POW_STAYS * 280.0)
+
+func tap_cap(p: Vector2) -> bool:
+	if cap == null or warping or p.distance_to(cap_at()) > 30.0:
+		return false
+	use_cap()
+	return true
+
+func _drop() -> void:
+	var kinds := [0, 1, 2]
+	if boss_at:  # drones cannot hurt a creature, and the clock only runs once there is a best time
+		kinds = [0, 2, 3] if boss_limit() > 0 else [0, 2]
+	cap = {"kind": kinds[int(r_() * kinds.size())], "t": 0.0, "x": 60.0 + r_() * 180.0}
+	_play(pit(14), 0.35, 0.07, "sine")
+
+func use_cap() -> void:
+	var k: int = cap.kind
+	cap = null
+	if boss_at:
+		boss_pow = true
+	match k:
+		0: frenzy = FRENZY
+		1: swarm = SWARM
+		2:
+			if boss_at:  # a fifth of the creature's health
+				var mid := boss_spot()
+				boss_hp -= boss_max(boss_at) * 0.2
+				tally[4] += boss_max(boss_at) * 0.2
+				rings.append({"x": mid.x, "y": mid.y, "r": 8.0, "m": 90.0, "c": Color8(255, 190, 130), "f": true})
+				shake = 12
+				_play(130, 0.34, 0.14, "sine", 55)
+			else:
+				var at := cell(glide.x, glide.y)
+				if not solid(at.x, at.y):
+					at.y = top_at(glide.x)
+				booms.append({"c": at.x, "r": at.y, "d": 7.0, "p": tough(at.y) * 3, "w": 1, "s": 4})
+		3: stop = STOP
+	banner = 90
+	banner_text = Data.POWERS[k][0]
+	note = Data.POWERS[k][1]
+	buzz.emit(40)
+	_play(pit(12), 0.3, 0.1)
+
+func _powers() -> void:
+	frenzy = maxi(0, frenzy - 1)
+	swarm = maxi(0, swarm - 1)
+	stop = maxi(0, stop - 1)
+	if warping:
+		return
+	var s := 1.0 / (60.0 * speed)  # real seconds in one tick
+	if cap != null:
+		cap.t += s
+		if gear.auto and cap.t >= POW_AUTO:
+			use_cap()
+		elif cap.t >= POW_STAYS:
+			cap = null
+		return
+	if quiet and not gear.auto:  # nobody could tap it behind a menu
+		return
+	if boss_at:
+		fight_s += s
+		if not boss_cap and fight_s >= 6.0:
+			boss_cap = true
+			_drop()
+		return
+	cap_in -= s
+	if cap_in <= 0:
+		cap_in = 60.0 + r_() * 30.0
+		_drop()
+
+## what is running, for the line under the overdrive bar
+func pow_text() -> String:
+	var out: Array[String] = []
+	for e in [[frenzy, 0], [swarm, 1], [stop, 3]]:
+		if e[0]:
+			out.append("%s %d s" % [Data.POWERS[e[1]][0], ceili(e[0] / 60.0 / speed)])
+	return "  ·  ".join(out)
 
 # ---- beams ----
 func ray(x: float, y: float, o := 0.0) -> Dictionary:
@@ -1055,6 +1155,11 @@ func end_dive() -> void:
 	taps = 0
 	charge = 0
 	over = 0
+	cap = null
+	cap_in = 75.0
+	frenzy = 0
+	swarm = 0
+	stop = 0
 	lvl = 1
 	loot = []
 	beams = []
@@ -1090,6 +1195,7 @@ func perch(i: int) -> Vector2:
 
 func step() -> void:
 	tick += 1
+	_powers()
 	_boss_tick()
 	if ch_t > 0:
 		ch_t -= 1
@@ -1417,7 +1523,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t], "rock0": rock0, "skip": [start_boss, skip_m]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap], "rock0": rock0, "skip": [start_boss, skip_m]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -1491,6 +1597,8 @@ func from_save(q: Dictionary) -> void:
 		boss_at = int(bs[1])
 		boss_hp = float(bs[2])
 		boss_t = int(bs[3]) if bs.size() > 3 else -1
+		boss_pow = bool(bs[4]) if bs.size() > 4 else false
+		boss_cap = bool(bs[5]) if bs.size() > 5 else false
 		rock0 = int(was.get("rock0", -1))
 		var sm: Array = was.get("skip", [0, 0])
 		start_boss = int(sm[0])

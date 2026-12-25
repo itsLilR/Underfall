@@ -450,6 +450,25 @@ func _boss(ci: CanvasItem) -> void:
 			ci.draw_string_outline(font, hint, "Drag your aim onto it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
 			ci.draw_string(font, hint, "Drag your aim onto it", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
 
+## the power-up floating down, blinking when it is nearly gone
+func _capsule(ci: CanvasItem) -> void:
+	if sim.cap == null or sim.warping or (sim.cap.t > Sim.POW_STAYS - 2.0 and int(sim.cap.t * 8) % 2):
+		return
+	var z: Array = Data.POWERS[sim.cap.kind]
+	var col: Color = z[2]
+	var at: Vector2 = sim.cap_at() + Vector2(0, sim.cam)
+	_soft(ci, at, 34.0, Color(col.r, col.g, col.b, 0.55))
+	ci.draw_circle(at, 18.0, Color("160c18"))
+	ci.draw_arc(at, 18.0, 0, TAU, 32, col, 2.5)
+	var art: Array = z[3]
+	for y in art.size():
+		for x in art[y].length():
+			if art[y][x] != ".":
+				ci.draw_rect(Rect2(at + Vector2(x - 4.5, y - 4.5) * 2.6, Vector2.ONE * 2.6), col)
+	var words := Vector2(at.x - 150.0, at.y + 31.0)
+	ci.draw_string_outline(font, words, z[0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
+	ci.draw_string(font, words, z[0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
+
 func _top(ci: CanvasItem) -> void:
 	_boss(ci)
 	for s in sim.shells:
@@ -466,6 +485,7 @@ func _top(ci: CanvasItem) -> void:
 	for i in sim.drones():
 		var at := sim.perch(i)
 		ci.draw_texture_rect(drone[((sim.tick >> 2) + i) & 1], Rect2(at.x - 7, at.y - 7, 14, 14), false)
+	_capsule(ci)
 	for t in sim.txt:
 		var size := 18 if t.big else 13
 		var col: Color = t.c

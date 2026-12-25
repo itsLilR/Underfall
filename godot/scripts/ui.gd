@@ -389,6 +389,9 @@ func update_hud(delta: float) -> void:
 	od_fill.size.x = 328 * od
 	od_fill.visible = od > 0.01
 	od_l.text = "Overdrive %d s, gold ×2" % ceili(sim.over * 0.0166 / sim.speed) if sim.over else ("Overdrive: %d of %d blue cells" % [sim.charge, sim.cells_needed()] if sim.charge else "")
+	var pw: String = sim.pow_text()
+	if pw:
+		od_l.text = pw if od_l.text == "" else od_l.text + "  ·  " + pw
 	xp_fill.size.x = 336 * (1.0 if sim.picking else clampf(sim.xp / sim.need(), 0, 1))
 	restyle_panel(xp_fill, Color("b98aff") if sim.xp_t > 0 else Color("8450dc"))
 	xp_l.text = "Level up" if sim.picking else "Level %d: %s / %s XP%s" % [sim.lvl, Data.fmt(sim.xp), Data.fmt(sim.need()), " to next perk" if sim.pool().size() else ""]

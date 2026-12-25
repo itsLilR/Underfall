@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.0.2"
-const NEWS := ["Red gem blasts always leave a proper crater", "Red gems are a bit less common"]
+const VER := "2.0.3"
+const NEWS := ["Red gems now clear the same smaller crater every time"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

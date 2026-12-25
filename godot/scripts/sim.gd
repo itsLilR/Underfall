@@ -320,7 +320,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	if t == 1 and n("vol") and booms.size() < 8 and r_() < 0.012 * n("vol"):
 		booms.append({"c": c, "r": r, "d": 2.8, "p": tough(r) * 0.6, "w": 5, "s": 4})
 	if t == 3:
-		booms.append({"c": c, "r": r, "d": 6.0 * (1 + 0.1 * sk("b5")), "p": tough(r) * 2.5, "w": 12, "s": 4})
+		booms.append({"c": c, "r": r, "d": 2.5 * (1 + 0.1 * sk("b5")), "p": INF, "w": 12, "s": 4, "crater": true})  # always the same size hole
 	if t == 5:
 		cr = maxi(cr, r)
 		gifts.append({"x": x, "y": y, "l": 0})
@@ -1127,11 +1127,19 @@ func _projectiles() -> void:
 		by = b.s if b.s else 2
 		var p: float = b.p * Data.BAL[by]
 		var d: float = b.d * (1.0 + 0.25 * pc(1, 4))
-		area(b.c, b.r, d, p)
-		area(b.c, b.r, d * SHOCK, p * 0.35)
+		if b.get("crater", false):
+			# everything inside breaks and nothing outside is touched, however worn the rock is
+			var m := ceili(d)
+			for i in range(-m, m + 1):
+				for j in range(-m, m + 1):
+					if i * i + j * j <= d * d:
+						dmg(b.c + i, b.r + j, INF)
+		else:
+			area(b.c, b.r, d, p)
+			area(b.c, b.r, d * SHOCK, p * 0.35)
 		by = 0
-		rings.append({"x": cx(b.c), "y": cy(b.r), "r": 5.0, "m": d * CS * SHOCK, "c": Color8(255, 190, 130), "f": true})
-		shake = maxf(shake, 9 if b.d > 4 else 5)
+		rings.append({"x": cx(b.c), "y": cy(b.r), "r": 5.0, "m": d * CS * (1.2 if b.get("crater", false) else SHOCK), "c": Color8(255, 190, 130), "f": true})
+		shake = maxf(shake, 9 if b.d > 4 or b.has("crater") else 5)
 		_play(130, 0.34, 0.14, "sine", 55)
 		for i in 8:
 			var a := r_() * TAU

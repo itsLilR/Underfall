@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.9.2"
-const NEWS := ["Rock gives way so you meet a boss every dive", "Drones dig twice as hard", "A better lag check on the perk pop-up"]
+const VER := "2.9.3"
+const NEWS := ["Big bang now blasts a circle; gold rock is softer", "Should fix the pause when perk cards open"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -60,7 +60,7 @@ const OX := -3.0
 const POWERS := [
 	["Frenzy", "All damage x2.5", Color("ff6a4d"), ["....##...", "...##....", "..##.....", ".#####...", "...##....", "..##.....", "..#......", ".#.......", "........."]],
 	["Drone swarm", "4 extra drones", Color("9fd04f"), [".........", "##.....##", ".#.....#.", "..#####..", "..#.#.#..", "..#####..", "...#.#...", ".........", "........."]],
-	["Big bang", "Blows away the next 10 m", Color("ffb84d"), ["....#....", ".#..#..#.", "..#.#.#..", "...###...", "####.####", "...###...", "..#.#.#..", ".#..#..#.", "....#...."]],
+	["Big bang", "Blasts a big round crater", Color("ffb84d"), ["....#....", ".#..#..#.", "..#.#.#..", "...###...", "####.####", "...###...", "..#.#.#..", ".#..#..#.", "....#...."]],
 	["Time stop", "Boss clock frozen", Color("8ff5ff"), [".#######.", "..#...#..", "..#...#..", "...###...", "....#....", "...#.#...", "..#.#.#..", "..#####..", ".#######."]],
 ]
 
@@ -143,18 +143,18 @@ static func fmt(n: float) -> String:
 
 static func perk_text(k: String, l: int, sim) -> String:
 	match k:
-		"twin": return "Lasers: %d → %d" % [sim.lances(l), sim.lances(l + 1)]
-		"deep": return "Beam reach: +%d → +%d cells" % [l * 5, l * 5 + 5]
-		"fork": return "Lightning branches: %d → %d" % [l + sim.pc(2, 2), l + sim.pc(2, 2) + 1]
+		"twin": return "Lasers: %d » %d" % [sim.lances(l), sim.lances(l + 1)]
+		"deep": return "Beam reach: +%d » +%d cells" % [l * 5, l * 5 + 5]
+		"fork": return "Lightning branches: %d » %d" % [l + sim.pc(2, 2), l + sim.pc(2, 2) + 1]
 		"storm": return "Lightning on every tap, and it strikes 50% more often"
-		"shell": return "Mortar shells: %d → %d" % [3 + l * 2, 5 + l * 2]
-		"big": return "Mortar: blast and damage +%d%% → +%d%%" % [l * 20, l * 20 + 20]
-		"drone": return "Drones: %d → %d" % [2 + l + sim.bay(), 3 + l + sim.bay()]
-		"vol": return "Chance broken rock explodes: %.1f%% → %.1f%%" % [l * 1.2, l * 1.2 + 1.2]
-		"gold": return "Gold nugget value: +%d%% → +%d%%" % [roundi((pow(1.6, l) - 1) * 100), roundi((pow(1.6, l + 1) - 1) * 100)]
-		"grind": return "Beam width: +%d%% → +%d%%" % [l * 30, l * 30 + 30]
-		"power": return "All damage: +%d%% → +%d%%" % [l * 3, l * 3 + 3]
-		"riches": return "Gold earned: +%d%% → +%d%%" % [l * 5, l * 5 + 5]
+		"shell": return "Mortar shells: %d » %d" % [3 + l * 2, 5 + l * 2]
+		"big": return "Mortar: blast and damage +%d%% » +%d%%" % [l * 20, l * 20 + 20]
+		"drone": return "Drones: %d » %d" % [2 + l + sim.bay(), 3 + l + sim.bay()]
+		"vol": return "Chance broken rock explodes: %.1f%% » %.1f%%" % [l * 1.2, l * 1.2 + 1.2]
+		"gold": return "Gold nugget value: +%d%% » +%d%%" % [roundi((pow(1.6, l) - 1) * 100), roundi((pow(1.6, l + 1) - 1) * 100)]
+		"grind": return "Beam width: +%d%% » +%d%%" % [l * 30, l * 30 + 30]
+		"power": return "All damage: +%d%% » +%d%%" % [l * 3, l * 3 + 3]
+		"riches": return "Gold earned: +%d%% » +%d%%" % [l * 5, l * 5 + 5]
 		"cache": return "+%d bolts now" % sim.cache_bolts()
-		"over": return "Overdrive: %d s → %d s" % [7 + 3 * (l + sim.pc(2, 3)), 10 + 3 * (l + sim.pc(2, 3))]
+		"over": return "Overdrive: %d s » %d s" % [7 + 3 * (l + sim.pc(2, 3)), 10 + 3 * (l + sim.pc(2, 3))]
 	return ""

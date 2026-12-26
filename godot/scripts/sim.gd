@@ -22,7 +22,7 @@ const SWARM := 720
 const STOP := 720
 const FRENZY_X := 2.5     # all damage during Frenzy
 const BANG_BOSS := 0.4    # share of a boss's health Big bang takes, on any difficulty
-const BANG_M := 10        # metres of rock it clears under the drill, wall to wall
+const BANG_R := 15        # and the radius, in metres, of the circle of rock it clears under the drill
 const BOSS_EVERY := 500  # metres between boss rocks
 const BOSS_QUICK := 30.0  # seconds a fight takes with the aim on its weak spot throughout,
 const BOSS_LONG := 60.0   # and with no aim on it at all
@@ -328,7 +328,7 @@ func row(r: int) -> Row:
 			else:
 				t = 2 if noise(c * 0.15 + r * 0.12 + 30, r * 0.16 - c * 0.11, seed_ + 7) * 0.8 + noise(c * 0.4, r * 0.4, seed_ + 8) * 0.2 > 0.7 else 1
 		q.t[c] = t
-		q.h[c] = [0, 10, 19, 3.6, 8][t] * tf  # red gems (3) are soft, to burst ahead of the drill
+		q.h[c] = [0, 10, 15, 3.6, 8][t] * tf  # red gems (3) are soft, to burst ahead of the drill
 	if posmod(r, 60) == 35 and r > cr:
 		var c := 5 + floori(hashf(r, 3, seed_ + 9) * 24)
 		q.t[c] = 5
@@ -736,15 +736,17 @@ func use_cap() -> void:
 	buzz.emit(40)
 	_play(pit(12), 0.3, 0.1)
 
-## on rock: every block from just above the drill to BANG_M metres under it
+## on rock: everything inside a circle centred under the drill, BANG_R metres out
 func _big_bang() -> void:
 	by = 4
-	for r in range(maxi(0, front - 8), front + BANG_M + 1):
+	var mid := Vector2(clampf(ship.x, 80, 220), front * CS)
+	for r in range(maxi(0, front - BANG_R), front + BANG_R + 1):
 		for c in C:
-			dmg(c, r, INF)
+			if mid.distance_to(Vector2(cx(c), cy(r))) <= BANG_R * CS:
+				dmg(c, r, INF)
 	by = 0
-	for x in [40.0, 150.0, 260.0]:
-		rings.append({"x": x, "y": (front + BANG_M * 0.5) * CS, "r": 8.0, "m": 80.0, "c": Color8(255, 190, 130), "f": true})
+	for part in [1.0, 0.65, 0.35]:  # rings out to the edge of the blast
+		rings.append({"x": mid.x, "y": mid.y, "r": 8.0, "m": BANG_R * CS * part, "c": Color8(255, 190, 130), "f": true})
 	shake = 14
 	_play(130, 0.34, 0.14, "sine", 55)
 

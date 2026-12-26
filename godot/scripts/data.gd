@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.9.8"
-const NEWS := ["All rock is 7% softer", "The exploding rock perk goes off half as often"]
+const VER := "2.9.9"
+const NEWS := ["Rock hardens half as fast, so you dig much deeper", "Ore value grows more slowly to match"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

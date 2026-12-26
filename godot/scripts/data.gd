@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.9.6"
-const NEWS := ["Drones dig the floor, and much harder", "Gold rock is only a touch harder than plain rock", "Tighter lightning that pops the red gem you aim at"]
+const VER := "2.9.7"
+const NEWS := ["Red gems are half as common, gold is as soft as plain rock", "Drone shots no longer cross", "Rock stays soft when you retry a boss"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

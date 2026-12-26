@@ -84,7 +84,7 @@ const TIP := 32.0
 const HOLD := 7
 const HULL := 12.0
 # how tough each kind is: air, rock, gold, red gem (soft, to burst ahead of the drill), blue cell, crate, boss
-const STRENGTH := [0.0, 10.0, 11.0, 3.6, 8.0, 16.0, 10.0]
+const STRENGTH := [0.0, 10.0, 10.0, 3.6, 8.0, 16.0, 10.0]
 const GEM_SEE := 12  # lightning knows of red gems this close to where it strikes,
 const HOP := 6.5     # and no jump of it is longer than this, in blocks
 const AIM_GEM := 8   # while you aim, a red gem this far on along the beam is popped at once
@@ -329,7 +329,7 @@ func row(r: int) -> Row:
 		var t := 0
 		if r >= floori(noise(c * 0.13, 0, seed_) * 9) and noise(c * 0.09 + r * 0.06, r * 0.1 - c * 0.05, seed_ + 2) < 0.735:
 			var h := hashf(c, r, seed_ + 5)
-			if h < 0.008:  # red gems
+			if h < 0.004:  # red gems: rare, as each one blows a big hole
 				t = 3
 			elif h >= 0.011 and h < 0.02:  # blue cells, as common as before
 				t = 4
@@ -1428,12 +1428,16 @@ func scrap() -> int:
 ## ending the dive in the middle of a fight is running away: the same restart, without the grudge
 func end_dive() -> void:
 	var lost := boss_lost if boss_lost else boss_at
+	var soft := lift  # kept through the restart, so the way back down is not hard again
 	if boss_lost:
 		gear.grudge[str(lost)] = mini(int(gear.grudge.get(str(lost), 0)) + 1, GRUDGE_MAX)
 	_reset_dive()
 	retried = lost > 0
 	if lost > BOSS_EVERY:
 		_retry(lost)
+		if front > 0:
+			lift = soft
+			lift_from = front
 
 ## 499 m above the boss that won, with what you had at the one before
 func _retry(r0: int) -> void:
@@ -1706,41 +1710,67 @@ func _advance() -> void:
 				gifts.append({"x": ship.x, "y": cam + 40, "l": 0})
 			rows.erase(k)
 
+## all the drones fire together, so who shoots what can be shared out with no two shots crossing
 func _drones() -> void:
-	for i in drones():
-		if (tick + i * 7) % DRONE_T:
-			continue
-		var at := perch(i)
-		if boss_at and not warping:
-			var mid := boss_spot()
-			bolts.append({"p": PackedVector2Array([at, mid]), "l": 15, "w": 2.6, "d": true})
+	if tick % DRONE_T:
+		return
+	var count := drones()
+	var at: Array[Vector2] = []
+	for i in count:
+		at.append(perch(i))
+	if boss_at and not warping:
+		var mid := boss_spot()
+		for i in count:
+			bolts.append({"p": PackedVector2Array([at[i], mid]), "l": 15, "w": 2.6, "d": true})
 			# the drones share one part of the damage, however many there are
-			_boss_hurt(boss_max(boss_at) * BOSS_DRONE / BOSS_LONG * DRONE_T / 60.0 * (SWARM_BOSS if swarm else 1.0) / drones(), 3)
+			_boss_hurt(boss_max(boss_at) * BOSS_DRONE / BOSS_LONG * DRONE_T / 60.0 * (SWARM_BOSS if swarm else 1.0) / count, 3)
+		return
+	var aims := _drone_aims(at)
+	for i in count:
+		var b: Vector2i = aims[i]
+		if b.x < 0:
 			continue
-		# each drone works its own stretch of the floor, on the highest block of a column in it
+		bolts.append({"p": PackedVector2Array([at[i], Vector2(cx(b.x), cy(b.y))]), "l": 15, "w": 2.6, "d": true})
+		for k in 4:
+			spark.append({"x": cx(b.x), "y": cy(b.y), "a": r_() * 3 - 1.5, "b": -r_() * 2, "l": 14 + r_() * 8})
+		by = 3
+		area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (SWARM_HIT if swarm else 1.0) * DRONE_ROCK)
+		by = 0
+
+## a block for each drone: one stretch of floor each, on the highest block of a column in it
+func _drone_aims(at: Array[Vector2]) -> Array[Vector2i]:
+	var count := at.size()
+	var order := range(count)
+	order.sort_custom(func(a, b): return at[a].x < at[b].x or (at[a].x == at[b].x and a < b))
+	var aims: Array[Vector2i] = []
+	aims.resize(count)
+	for place in count:
 		var b := Vector2i(-1, -1)
-		var lane_c := clampi(int((i + r_()) * C / drones()), 0, C - 1)
-		for r in range(maxi(0, floori(cam / CS) + 4), front + 20):
-			if solid(lane_c, r):
-				b = Vector2i(lane_c, r)
+		for again in 4:  # another column of the same stretch if one is dug out
+			var lo := place * C / count  # no two stretches share a column
+			var lane_c := mini(C - 1, lo + int(r_() * maxi(1, (place + 1) * C / count - lo)))
+			for r in range(maxi(0, floori(cam / CS) + 4), front + 20):
+				if solid(lane_c, r):
+					b = Vector2i(lane_c, r)
+					break
+			if b.x >= 0:
 				break
-		if b.x < 0:  # that column is dug out: the nearest block instead
-			var bd := 1e9
-			for r in range(maxi(0, front - 12), front + 16):
-				var t := row(r).t
-				for c in C:
-					if t[c]:
-						var d := Vector2(cx(c) - at.x, cy(r) - at.y).length() + r_() * 46
-						if d < bd:
-							bd = d
-							b = Vector2i(c, r)
-		if b.x >= 0:
-			bolts.append({"p": PackedVector2Array([at, Vector2(cx(b.x), cy(b.y))]), "l": 15, "w": 2.6, "d": true})
-			for k in 4:
-				spark.append({"x": cx(b.x), "y": cy(b.y), "a": r_() * 3 - 1.5, "b": -r_() * 2, "l": 14 + r_() * 8})
-			by = 3
-			area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (SWARM_HIT if swarm else 1.0) * DRONE_ROCK)
-			by = 0
+		aims[order[place]] = b
+	# two shots that cross swap their blocks; each swap shortens them, so this soon settles
+	for n_ in 40:
+		var swapped := false
+		for i in count:
+			for j in range(i + 1, count):
+				if aims[i].x < 0 or aims[j].x < 0:
+					continue
+				if Geometry2D.segment_intersects_segment(at[i], Vector2(cx(aims[i].x), cy(aims[i].y)), at[j], Vector2(cx(aims[j].x), cy(aims[j].y))) != null:
+					var keep := aims[i]
+					aims[i] = aims[j]
+					aims[j] = keep
+					swapped = true
+		if not swapped:
+			break
+	return aims
 
 func _projectiles() -> void:
 	var keep := []

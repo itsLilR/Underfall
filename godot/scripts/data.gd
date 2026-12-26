@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.9.7"
-const NEWS := ["Red gems are half as common, gold is as soft as plain rock", "Drone shots no longer cross", "Rock stays soft when you retry a boss"]
+const VER := "2.9.8"
+const NEWS := ["All rock is 7% softer", "The exploding rock perk goes off half as often"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -150,7 +150,7 @@ static func perk_text(k: String, l: int, sim) -> String:
 		"shell": return "Mortar shells: %d » %d" % [3 + l * 2, 5 + l * 2]
 		"big": return "Mortar: blast and damage +%d%% » +%d%%" % [l * 20, l * 20 + 20]
 		"drone": return "Drones: %d » %d" % [2 + l + sim.bay(), 3 + l + sim.bay()]
-		"vol": return "Chance broken rock explodes: %.1f%% » %.1f%%" % [l * 1.2, l * 1.2 + 1.2]
+		"vol": return "Chance broken rock explodes: %.1f%% » %.1f%%" % [l * 0.6, l * 0.6 + 0.6]
 		"gold": return "Gold nugget value: +%d%% » +%d%%" % [roundi((pow(1.6, l) - 1) * 100), roundi((pow(1.6, l + 1) - 1) * 100)]
 		"grind": return "Beam width: +%d%% » +%d%%" % [l * 30, l * 30 + 30]
 		"power": return "All damage: +%d%% » +%d%%" % [l * 3, l * 3 + 3]

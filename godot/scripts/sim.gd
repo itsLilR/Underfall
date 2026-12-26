@@ -6,7 +6,7 @@ const W := Data.W
 const CS := Data.CS
 const C := Data.C
 const OX := Data.OX
-const HP := 10.8
+const HP := 10.044  # how tough all rock is: 7% softer than 10.8
 const SHOCK := 1.5
 const DRONE_T := 22
 const DRONE_ROCK := 8.0  # drones on rock (their share of a boss is set apart, further down)
@@ -410,7 +410,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 		gt.v += v
 		gt.x = x
 		gt.y = y
-	if t == 1 and n("vol") and booms.size() < 8 and r_() < 0.012 * n("vol"):
+	if t == 1 and n("vol") and booms.size() < 8 and r_() < 0.006 * n("vol"):
 		booms.append({"c": c, "r": r, "d": 2.8, "p": tough(r) * 0.6, "w": 5, "s": 4})
 	if t == 3:
 		booms.append({"c": c, "r": r, "d": 2.5 * (1 + 0.1 * sk("b5")), "p": INF, "w": 12, "s": 4, "crater": true})  # always the same size hole

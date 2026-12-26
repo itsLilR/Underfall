@@ -38,6 +38,9 @@ const GRUDGE := 0.15      # more damage against a boss for each time it has beat
 const GRUDGE_MAX := 5
 const LEVEL_EDGE := 0.01  # more damage against bosses for each perk level,
 const LEVEL_MAX := 0.5    # up to this
+const SKILL_EDGE := 0.01  # and for each level in a damage skill,
+const SKILL_MAX := 0.1    # up to this
+const DAMAGE_SKILLS := ["b1", "s1", "b2", "s2", "b3", "s3", "h3", "a4", "deep"]
 const DEEP_BOSS := 0.04   # and each boss deeper has this much more health,
 const DEEP_MAX := 0.5     # up to this
 const BOSS_PAST := 250  # metres past a warped-to boss before the skipped depth pays out
@@ -595,9 +598,16 @@ func boss_limit() -> int:
 func grudge(r0: int) -> float:
 	return GRUDGE * mini(int(gear.grudge.get(str(r0), 0)), GRUDGE_MAX)
 
-## all your extra damage against this boss: levels, and the grudge for losses to it
+## what your damage skills add against bosses (a part of their full value, so fights stay fights)
+func skill_edge() -> float:
+	var levels := 0
+	for k in DAMAGE_SKILLS:
+		levels += sk(k)
+	return minf(SKILL_EDGE * levels, SKILL_MAX)
+
+## all your extra damage against this boss: levels, skills, and the grudge for losses to it
 func boss_bonus(r0: int) -> float:
-	return minf(LEVEL_EDGE * lvl, LEVEL_MAX) + grudge(r0)
+	return minf(LEVEL_EDGE * lvl, LEVEL_MAX) + skill_edge() + grudge(r0)
 
 static func boss_depth(r0: int) -> float:
 	return 1.0 + minf(DEEP_BOSS * maxi(0, r0 / BOSS_EVERY - 1), DEEP_MAX)

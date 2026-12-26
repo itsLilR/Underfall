@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.9.0"
-const NEWS := ["Stronger power-ups, Big bang most of all", "Softer rock, and the warp lands past the boss", "Dive done shows first; skills list their %"]
+const VER := "2.9.1"
+const NEWS := ["Damage skills now count against bosses", "+1% per skill level, up to +10%"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

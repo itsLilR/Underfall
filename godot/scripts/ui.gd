@@ -1196,7 +1196,7 @@ func show_lost() -> void:
 	v.add_child(_card(keep))
 	var next: float = Sim.GRUDGE * mini(int(sim.gear.grudge.get(str(r0), 0)) + 1, Sim.GRUDGE_MAX)
 	v.add_child(lbl(("You restart at %d m, just after the last boss." % (r0 - Sim.BOSS_EVERY + 1)) if r0 > Sim.BOSS_EVERY else "You start again from the top.", 15, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
-	v.add_child(lbl("Next try: +%d%% damage against it, plus 1%% for each of your levels." % roundi(next * 100), 15, GREEN, 600, HORIZONTAL_ALIGNMENT_CENTER, true))
+	v.add_child(lbl("Next try: +%d%% damage against it, on top of your level and skill bonus." % roundi(next * 100), 15, GREEN, 600, HORIZONTAL_ALIGNMENT_CENTER, true))
 	v.add_child(go("End dive and retry", "", func(): m.end_dive()))
 
 func show_end() -> void:

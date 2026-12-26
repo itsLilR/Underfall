@@ -1397,9 +1397,9 @@ func show_pick(options: Array) -> void:
 	pick_time = lbl(" ", 12, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(pick_time)
 
-func pick_timing(worst: int, usual: int) -> void:
-	if pick and pick_time:
-		pick_time.text = "Lag check: slowest frame %d ms, usual %d ms" % [worst, usual]
+func pick_timing(lag: Dictionary, after: int, usual: int) -> void:
+	if pick and pick_time and lag:
+		pick_time.text = "Lag check (ms): before %d, sound %d, cards %d\ndraw %d, after %d, usual %d" % [roundi(lag.before), roundi(lag.sound), roundi(lag.cards), roundi(lag.draw), after, usual]
 
 func pick_progress(p: float) -> void:
 	if pick_fill:

@@ -9,6 +9,9 @@ const OX := Data.OX
 const HP := 10.8
 const SHOCK := 1.5
 const DRONE_T := 22
+const DRONE_ROCK := 2.0  # drones on rock (their share of a boss is set apart, further down)
+const FLOOR := 60        # metres a minute the run to your first boss of a dive never stays under
+const LIFT_STEP := 1.3   # damage on rock grows this much for every 10 s spent under it
 const SWARM_HIT := 4.0    # during Drone swarm every drone's shot on rock is this much harder
 const SWARM_BOSS := 7.0   # and the drones' part of the damage on a boss is this many times bigger
 const AIMED := 1.8
@@ -133,6 +136,11 @@ var fast := 0
 var earned := 0.0  # boost this dive has earned by slowing down; never drops
 var warping := false
 var marks: Array[int] = []
+var lift := 1.0      # the run-up to the first boss: extra damage on rock, never on the boss
+var lift_from := 0   # where the drill was 10 s ago
+var beaten := false  # a boss has been broken this dive, so the run-up is over
+var deal_us := 0     # when the perk pop-up began and how long its sound took, for the lag check
+var sound_us := 0
 var tally := PackedFloat64Array([0, 0, 0, 0, 0, 0])
 var by := 0
 
@@ -621,6 +629,8 @@ func _snapshot() -> Dictionary:
 	return {"ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 
 func _boss_break(r0: int) -> void:
+	beaten = true
+	lift = 1.0
 	_show_hits()  # the last blow
 	boss_hot = false
 	var at := boss_spot()  # read before the fight is put away
@@ -653,6 +663,7 @@ func dmg(c: int, r: int, p: float) -> void:
 	var q := row(r)
 	if frenzy:
 		p *= FRENZY_X
+	p *= lift
 	tally[by] += maxf(0, minf(p, q.h[c]))
 	q.f[c] = 6
 	q.h[c] -= p
@@ -1221,6 +1232,7 @@ func cache_bolts() -> int:
 	return 10 + front / 50
 
 func deal() -> void:
+	deal_us = Time.get_ticks_usec()
 	xp -= need()
 	var p := pool()
 	if p.is_empty():
@@ -1254,7 +1266,9 @@ func deal() -> void:
 	picking = true
 	pick_ms = QUICK if rush > 1.5 else PICK
 	held = null
+	var before := Time.get_ticks_usec()
 	_play(pit(11), 0.3, 0.1)
+	sound_us = Time.get_ticks_usec() - before
 	dealt.emit(o)
 
 func choose(k: String) -> void:
@@ -1442,6 +1456,9 @@ func _reset_dive() -> void:
 	gifts = []
 	stream = []
 	marks.clear()
+	lift = 1.0
+	lift_from = 0
+	beaten = false
 	fast = 0
 	earned = 0
 	tally.fill(0)
@@ -1516,6 +1533,8 @@ func step() -> void:
 		_advance()
 	if tick % 12 == 0:
 		support()
+	if tick % 600 == 0:
+		_run_up()
 	# a boss fight is not the drill slowing down
 	if tick % 600 == 0 and start_boss <= boss_done and boss_at == 0:
 		marks.append(front)
@@ -1577,6 +1596,17 @@ func step() -> void:
 		stat("slam")
 	if xp >= need() and not picking and (not quiet or gear.pick or warping):
 		deal()
+
+## until the first boss of a dive is broken, rock gives way whenever digging gets too slow to get there
+func _run_up() -> void:
+	var got := front - lift_from
+	lift_from = front
+	if beaten or boss_at or warping:
+		return
+	if got < FLOOR / 6:
+		lift *= LIFT_STEP
+	elif got > FLOOR / 3:
+		lift = maxf(1.0, lift / LIFT_STEP)
 
 func _advance() -> void:
 	var f := front
@@ -1653,7 +1683,7 @@ func _drones() -> void:
 			for k in 4:
 				spark.append({"x": cx(b.x), "y": cy(b.y), "a": r_() * 3 - 1.5, "b": -r_() * 2, "l": 14 + r_() * 8})
 			by = 3
-			area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (1.3 if tidy.x >= 0 else 1.0) * (SWARM_HIT if swarm else 1.0))
+			area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (1.3 if tidy.x >= 0 else 1.0) * (SWARM_HIT if swarm else 1.0) * DRONE_ROCK)
 			by = 0
 
 func _projectiles() -> void:
@@ -1820,7 +1850,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -1916,6 +1946,10 @@ func from_save(q: Dictionary) -> void:
 		var sm: Array = was.get("skip", [0, 0])
 		start_boss = int(sm[0])
 		skip_m = int(sm[1])
+		var lf: Array = was.get("lift", [1.0, false])
+		lift = float(lf[0])
+		beaten = bool(lf[1])
+		lift_from = front
 		want = ship.x
 		_unpack_rock(was.get("rock", []))
 		layer = front / Data.LAY

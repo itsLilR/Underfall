@@ -368,10 +368,18 @@ func _deal(options: Array) -> void:
 	sim.drop_stick()
 	if open == 10:
 		close()
+	var start := Time.get_ticks_usec()
+	var before := 0.0
+	for ms in frames:
+		before = maxf(before, ms)
+	if start - sim.deal_us < 500000:  # the game's own work in this frame, up to the pop-up
+		before = maxf(before, (sim.deal_us - frame_at) / 1000.0)
 	ui.show_pick(options)
 	pop_left = 60
 	pop_worst = 0
 	pop_at = Time.get_ticks_usec()
+	lag = {"before": before, "sound": sim.sound_us / 1000.0, "cards": (pop_at - start) / 1000.0, "draw": 0.0}
+	RenderingServer.frame_post_draw.connect(func(): lag.draw = (Time.get_ticks_usec() - pop_at) / 1000.0, CONNECT_ONE_SHOT)
 
 func tap_perk(k: String) -> void:
 	if shown_ms > 450:  # so a tapping spree can't pick a card by accident
@@ -410,14 +418,23 @@ var pop_left := 0    # frames still to be timed after a perk pop-up opens
 var pop_worst := 0   # the slowest of them, in milliseconds
 var pop_at := 0      # when the last one ended
 var usual_ms := 16.0 # a frame in ordinary play
+var frame_at := 0    # when this frame began
+var frames: Array[float] = []  # how long each of the last 90 took
+var lag := {}        # where the time went for the perk pop-up on screen
 
 func _time_frames(delta: float) -> void:
+	var began := Time.get_ticks_usec()
+	if frame_at and not sim.picking:
+		frames.append((began - frame_at) / 1000.0)
+		if frames.size() > 90:
+			frames.pop_front()
+	frame_at = began
 	if pop_left > 0:
 		var now := Time.get_ticks_usec()
 		pop_worst = maxi(pop_worst, roundi((now - pop_at) / 1000.0))
 		pop_at = now
 		pop_left -= 1
-		ui.pick_timing(pop_worst, roundi(usual_ms))
+		ui.pick_timing(lag, pop_worst, roundi(usual_ms))
 	elif not sim.picking:
 		usual_ms = lerpf(usual_ms, delta * 1000.0, 0.02)
 

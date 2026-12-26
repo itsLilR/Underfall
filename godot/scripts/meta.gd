@@ -50,7 +50,7 @@ static func value(k: String, l: int) -> String:
 		"s3":
 			var bay := ceili(l / 2.0)
 			return "+%d drone%s, +%d%% damage" % [bay, "" if bay == 1 else "s", (l >> 1) * 15]
-		"h3": return "level %d" % Data.HS[l]
+		"h3": return "+%d%%" % (l * 10)
 		"deep": return "+%s%%" % Data.fmt((pow(1.08, l) - 1) * 100)
 	return ""
 

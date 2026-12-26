@@ -1182,7 +1182,7 @@ func show_summary(now: Dictionary, was: Dictionary) -> void:
 	v.add_child(_card(card))
 	if not was.is_empty():
 		v.add_child(lbl("The small numbers compare with your last dive.", 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
-	v.add_child(go("Keep digging", "", func(): m.open_screen(0), true, true))
+	v.add_child(go("Keep digging", "", func(): m.keep_digging(), true, true))
 
 ## a boss that was not broken in time: the only way on is to end the dive
 func show_lost() -> void:

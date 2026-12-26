@@ -6,17 +6,20 @@ const W := Data.W
 const CS := Data.CS
 const C := Data.C
 const OX := Data.OX
-const HP := 12.0
+const HP := 10.8
 const SHOCK := 1.5
 const DRONE_T := 22
-const SWARM_HIT := 2.0    # during Drone swarm every drone's shot on rock is this much harder
-const SWARM_BOSS := 5.0   # and the drones' part of the damage on a boss is this many times bigger
+const SWARM_HIT := 4.0    # during Drone swarm every drone's shot on rock is this much harder
+const SWARM_BOSS := 7.0   # and the drones' part of the damage on a boss is this many times bigger
 const AIMED := 1.8
 const POW_STAYS := 8.0    # real seconds a capsule floats before it is gone
 const POW_AUTO := 5.0     # and how long auto play leaves it for you to tap
 const FRENZY := 600       # ticks each power-up lasts
 const SWARM := 720
-const STOP := 480
+const STOP := 720
+const FRENZY_X := 2.5     # all damage during Frenzy
+const BANG_BOSS := 0.4    # share of a boss's health Big bang takes, on any difficulty
+const BANG_M := 10        # metres of rock it clears under the drill, wall to wall
 const BOSS_EVERY := 500  # metres between boss rocks
 const BOSS_QUICK := 30.0  # seconds a fight takes with the aim on its weak spot throughout,
 const BOSS_LONG := 60.0   # and with no aim on it at all
@@ -29,7 +32,7 @@ const BOSS_STRAY := 0.1   # and the most all of those together take in one fight
 const BOSS_OPEN := 9      # rows of rock cleared for the creature to move in
 const BOSS_TIME := 2700   # ticks to break it in: 45 s
 # each fight rolls how hard it is: [name, how often, least and most its health is multiplied by]
-const BOSS_HARDS := [["Normal", 0.6, 1.25, 1.7], ["Close call", 0.25, 1.85, 2.15], ["Enraged", 0.15, 2.3, 2.6]]
+const BOSS_HARDS := [["Normal", 0.6, 1.5, 2.05], ["Close call", 0.25, 2.2, 2.6], ["Enraged", 0.15, 2.7, 3.0]]
 const SWEEP_SHARE := 0.25  # what the laser does to a boss when it only sweeps across it
 const GRUDGE := 0.15      # more damage against a boss for each time it has beaten you
 const GRUDGE_MAX := 5
@@ -109,7 +112,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -255,7 +258,7 @@ func raw(i: int) -> float:
 
 func pw(i: int) -> float:
 	var s := [float(sk("b1")), float(sk("s1")), float(sk("s2")), 1.5 * (sk("s3") >> 1)]
-	return raw(i) * (1.0 + 0.1 * s[i]) * gm(2 if i % 2 else 0) * (1.0 + 0.03 * n("power"))
+	return raw(i) * (1.0 + 0.1 * s[i]) * (1.0 + 0.1 * sk("h3")) * gm(2 if i % 2 else 0) * (1.0 + 0.03 * n("power"))
 
 func price(i: int) -> float:
 	return Data.GUNS[i].cost * pow(1.34, guns[i] - 1)
@@ -546,7 +549,7 @@ func _boss_hurt(amount: float, kind: int) -> void:
 		return
 	amount *= boss_edge()
 	if frenzy:
-		amount *= 2.0
+		amount *= FRENZY_X
 	amount = clampf(amount, 0.0, maxf(0.0, boss_hp))
 	boss_hp -= amount
 	tally[kind] += amount
@@ -639,7 +642,7 @@ func dmg(c: int, r: int, p: float) -> void:
 		return
 	var q := row(r)
 	if frenzy:
-		p *= 2.0
+		p *= FRENZY_X
 	tally[by] += maxf(0, minf(p, q.h[c]))
 	q.f[c] = 6
 	q.h[c] -= p
@@ -694,9 +697,9 @@ func use_cap() -> void:
 		0: frenzy = FRENZY
 		1: swarm = SWARM
 		2:
-			if boss_at:  # a fifth of the creature's health
+			if boss_at:
 				var mid := boss_spot()
-				var part := minf(boss_hp, boss_max(boss_at) * 0.2 * boss_edge())
+				var part := minf(boss_hp, boss_max(boss_at) * BANG_BOSS)
 				boss_hp -= part
 				tally[4] += part
 				_hit_text(part, Color("ffd34d"), true)
@@ -704,18 +707,25 @@ func use_cap() -> void:
 				shake = 12
 				_play(130, 0.34, 0.14, "sine", 55)
 			else:
-				var x := clampf(glide.x, 4, 296)
-				var at := cell(x, glide.y)
-				if not solid(at.x, at.y):
-					at.y = top_at(x)
-				# breaks everything inside, however hard the rock
-				booms.append({"c": at.x, "r": at.y, "d": 7.0, "p": INF, "w": 1, "s": 4, "crater": true})
+				_big_bang()
 		3: stop = STOP
 	banner = 90
 	banner_text = Data.POWERS[k][0]
 	note = Data.POWERS[k][1]
 	buzz.emit(40)
 	_play(pit(12), 0.3, 0.1)
+
+## on rock: every block from just above the drill to BANG_M metres under it
+func _big_bang() -> void:
+	by = 4
+	for r in range(maxi(0, front - 8), front + BANG_M + 1):
+		for c in C:
+			dmg(c, r, INF)
+	by = 0
+	for x in [40.0, 150.0, 260.0]:
+		rings.append({"x": x, "y": (front + BANG_M * 0.5) * CS, "r": 8.0, "m": 80.0, "c": Color8(255, 190, 130), "f": true})
+	shake = 14
+	_play(130, 0.34, 0.14, "sine", 55)
 
 func _powers() -> void:
 	frenzy = maxi(0, frenzy - 1)
@@ -1292,22 +1302,23 @@ func warp_note() -> void:
 	warp_add = 0
 	gear.warp = {"front": reached, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 
-## straight to the deepest boss of the last dive, with what you had when you met it
+## to just past the deepest boss of the last dive, with what you had once it was broken
 func boss_jump() -> bool:
-	var w: Dictionary = gear.boss_warp
-	var r0 := int(w.get("r0", 0))
+	var r0 := int(gear.boss_warp.get("r0", 0))
 	if r0 < BOSS_EVERY:
 		return false
+	var w: Dictionary = gear.after.get(str(r0), gear.boss_warp)
 	var usual := int(gear.warp.get("front", 0))  # how far an ordinary warp would have paid for
 	if usual:
 		usual += sk("a5") * 20
 	usual = mini(usual, r0)
-	_land(w, r0)
+	_land(w, r0 + 1)
 	gear.boss = w.duplicate(true)
+	gear.boss["r0"] = r0
 	gear.sp = int(gear.sp) + points_at(usual)
 	start_boss = r0
 	skip_m = r0 - usual
-	boss_done = r0 - 1
+	boss_done = r0 + BOSS_ROWS - 1
 	boss_at = 0
 	rock0 = int(gear.st.rock)
 	return true
@@ -1387,8 +1398,7 @@ func _reset_dive() -> void:
 	start_boss = 0
 	skip_m = 0
 	rock0 = int(gear.st.rock)
-	var start: int = Data.HS[sk("h3")]
-	guns = [start, start, start, start]
+	guns = [1, 1, 1, 1]
 	if sk("b4"):
 		have.twin = 1
 	seed_ = int(r_() * 9999)
@@ -1880,6 +1890,8 @@ func from_save(q: Dictionary) -> void:
 		boss_t = int(bs[3]) if bs.size() > 3 else -1
 		boss_pow = bool(bs[4]) if bs.size() > 4 else false
 		boss_cap = bool(bs[5]) if bs.size() > 5 else false
+		if boss_at:
+			boss_hp = minf(boss_hp, boss_max(boss_at))
 		base_m = int(was.get("base", 0))
 		if bs.size() > 8:
 			boss_hard = float(bs[6])

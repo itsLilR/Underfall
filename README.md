@@ -20,12 +20,12 @@
 | ⚡ | **Four weapons** | Laser, arc lightning, mortars and drones |
 | 🎴 | **Perks** | Collect XP and pick one of three, for this dive |
 | 🟣 | **Bosses** | A moving creature every 500 m: crystal crab, ember worm, stone eye. Every weapon attacks it, your laser stops on it, and damage numbers pop off as you hit it. Aim or tap it for full laser damage, as a beam that only sweeps across it does a quarter. You have 45 seconds to break it, and each fight rolls its difficulty: Normal, Close call or Enraged (beating a harder one doubles the bolts). Deeper bosses are tougher, your perk levels add damage, and so does every earlier loss to that boss. Run out of time and you end the dive, keeping bolts and boost, then restart just after the previous boss. Breaking a new one pays skill points and bolts; a repeat pays bolts |
-| 💠 | **Power-ups** | A capsule floats down every 60 to 90 seconds of digging, and once in each boss fight. Tap it for Frenzy (double damage, red-hot beams), Drone swarm (4 big extra drones circle the drill and drones hit much harder), Big bang (blows a hole where you aim, however hard the rock; a fifth of a boss's health) or Time stop (holds the boss clock). Auto play takes it for you after 5 seconds. |
+| 💠 | **Power-ups** | A capsule floats down every 60 to 90 seconds of digging, and once in each boss fight. Tap it for Frenzy (2.5 times damage, red-hot beams), Drone swarm (4 big extra drones circle the drill and drones hit much harder), Big bang (blows away the next 10 m, wall to wall; 40% of a boss's health) or Time stop (holds the boss clock). Auto play takes it for you after 5 seconds. |
 | 🌳 | **Skill tree** | Points from depth, kept for good. A skill opens once everything linked above it is learned. Unlearn one level at a time, or reset the lot, for free. The tree scrolls |
 | 🛡️ | **Gear** | Drill, hull, core and engine pieces, five of each to find, levelled with bolts |
 | 🔁 | **Dives** | End one for bolts and a permanent boost, which is largest once digging slows to 10 m a minute, averaged over 3 minutes (kept when you close the game). Reaching that also moves the hard rock 150 m deeper |
-| ⏩ | **Warp** | A new dive warps to the last boss rock you reached, with the upgrades you had then. The skipped depth pays out once you drill 250 m past it |
-| 📋 | **Dive summary** | Depth, rocks, bolts and boost after each dive, next to the last one |
+| ⏩ | **Warp** | A new dive warps to just past the last boss you broke, with the upgrades you had then. The skipped depth pays out once you drill 250 m past it |
+| 📋 | **Dive summary** | Depth, rocks, bolts and boost after each dive, next to the last one. The warp starts when you tap Keep digging |
 | ⏯️ | **Pause and speed** | Pause screen, and speed at ×1, ×1.5 or ×2 |
 | 🏆 | **Achievements** | Endless tiers that pay bolts or skill points, including full-boost dives, Deep core and gear levels |
 | 🌙 | **Away rewards** | Gold, bolts and XP while the game is closed |

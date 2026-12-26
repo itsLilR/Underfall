@@ -55,7 +55,11 @@ func _ready() -> void:
 	up.changed.connect(_update_changed)
 	if not bench:
 		up.check()
-	if was > 1.0 / 12:
+	if int(sim.gear.warp_due):  # closed on the summary: the warp is still to come
+		sim.retried = int(sim.gear.warp_due) == 2
+		away_after = was
+		_dive_done()
+	elif was > 1.0 / 12:
 		_away(was)
 
 ## A screen longer than the 300 x 640 game would show black bars: use the whole height instead.
@@ -107,7 +111,9 @@ func _notification(what: int) -> void:
 			open_screen(4)
 		elif open == 9:
 			later()
-		elif open in [10, 12] or open in [2, 4, 5, 6]:
+		elif open == 12:
+			keep_digging()
+		elif open == 10 or open in [2, 4, 5, 6]:
 			close()
 		elif open == 0 and paused:
 			set_paused(false)
@@ -183,11 +189,29 @@ func end_dive() -> void:
 	var now := {"depth": sim.front, "rocks": int(sim.gear.st.rock) - sim.rock0 if sim.rock0 >= 0 else -1, "bolts": sim.scrap(), "boost": sim.gain()}
 	sim.end_dive()
 	sim.gear.sum = now
+	sim.gear.warp_due = 2 if sim.retried else 1
 	set_paused(false)
-	open = 2
-	close()
+	_dive_done()
 	store()
-	_warp_start()
+
+## the summary of the dive just ended; the warp waits for Keep digging
+func _dive_done() -> void:
+	open = 12
+	press = null
+	sim.drop_stick()
+	sim.held = null
+	sim.quiet = true
+	ui.hide_toast()
+	ui.show_summary(sim.gear.sum, sum_prev)
+	ui.paint_nav()
+
+func keep_digging() -> void:
+	if int(sim.gear.warp_due):
+		_warp_start()
+	else:
+		close()
+
+var away_after := 0.0  # hours away, to be paid once the waiting warp is over
 
 # ---- time warp: a new dive skips the part where the drill flies down ----
 var sum_prev := {}  # the dive before the one just ended, for the summary
@@ -217,6 +241,7 @@ func _warp_start() -> void:
 	else:
 		warp_done = sim.boss_jump()
 		warp_jumped = warp_done or sim.warp_jump()
+	sim.gear.warp_due = 0  # a save made from here on must not warp a second time
 	warp_from = sim.front
 	ui.show_warp()
 
@@ -250,9 +275,14 @@ func _warp_end() -> void:
 	sim.banner_text = "%d m" % sim.front
 	sim.note = "Try again" if sim.retried else "Warped ahead"
 	sim.banner = 110
-	open = 12
-	ui.show_summary(sim.gear.sum, sum_prev)
+	open = 0
+	ui.close_screen()
 	ui.paint_nav()
+	store()
+	if away_after > 1.0 / 12:
+		var h := away_after
+		away_after = 0.0
+		_away(h)
 	store()
 
 # ---- sound and buzz ----

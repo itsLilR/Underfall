@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.8.1"
-const NEWS := ["Aim at bosses: a sweeping laser does far less", "Normal bosses are tougher", "Enraged can be beaten after two losses"]
+const VER := "2.9.0"
+const NEWS := ["Stronger power-ups, Big bang most of all", "Softer rock, and the warp lands past the boss", "Dive done shows first; skills list their %"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -58,9 +58,9 @@ const OX := -3.0
 
 ## power-ups: name, what it says on use, colour, 9x9 icon ("." is clear)
 const POWERS := [
-	["Frenzy", "All damage x2", Color("ff6a4d"), ["....##...", "...##....", "..##.....", ".#####...", "...##....", "..##.....", "..#......", ".#.......", "........."]],
+	["Frenzy", "All damage x2.5", Color("ff6a4d"), ["....##...", "...##....", "..##.....", ".#####...", "...##....", "..##.....", "..#......", ".#.......", "........."]],
 	["Drone swarm", "4 extra drones", Color("9fd04f"), [".........", "##.....##", ".#.....#.", "..#####..", "..#.#.#..", "..#####..", "...#.#...", ".........", "........."]],
-	["Big bang", "Blows a hole where you aim", Color("ffb84d"), ["....#....", ".#..#..#.", "..#.#.#..", "...###...", "####.####", "...###...", "..#.#.#..", ".#..#..#.", "....#...."]],
+	["Big bang", "Blows away the next 10 m", Color("ffb84d"), ["....#....", ".#..#..#.", "..#.#.#..", "...###...", "####.####", "...###...", "..#.#.#..", ".#..#..#.", "....#...."]],
 	["Time stop", "Boss clock frozen", Color("8ff5ff"), [".#######.", "..#...#..", "..#...#..", "...###...", "....#....", "...#.#...", "..#.#.#..", "..#####..", ".#######."]],
 ]
 
@@ -75,7 +75,6 @@ const GUNS := [
 ]
 ## damage balance: lance, arc, mortar, drones, explosions, falling rock
 const BAL := [1.11, 2.06, 1.55, 4.4, 3.9, 8.5]
-const HS := [1, 2, 4, 5, 7, 9]
 
 ## skills: m = most levels (999999 = no top), c = cost rule, up = any one of these opens it
 const TREE := {

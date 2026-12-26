@@ -770,6 +770,8 @@ func show_settings() -> void:
 		label = "Restart to update"
 		act = func(): m.restart()
 	add(vt, [lbl("Version " + Data.VER, 15, INK, 600), lbl(upd, 13, SOFT, 400, 0, true)])
+	for line in Data.NEWS:  # what this version changed
+		vt.add_child(lbl("• " + str(line), 13, SOFT, 400, 0, true))
 	var bs := hbox(7)
 	add(bs, [grow(go(label, "", act, up.status not in ["checking", "off"])), grow(go("Move save", "", func(): m.open_screen(8), true, true))])
 	add(inner, [vt, bs])
@@ -1354,6 +1356,15 @@ func show_update() -> void:
 		else:
 			m.restart(), up.app_status != "down"))
 	v.add_child(go("Later", "", func(): m.later(), up.app_status != "down", true))
+
+# ---- what changed, shown once after an update ----
+func show_news() -> void:
+	var v := _cover()
+	_title(v, "What's new")
+	v.add_child(lbl("Version " + Data.VER, 15, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER))
+	for line in Data.NEWS:
+		v.add_child(lbl("• " + str(line), 15, INK, 400, 0, true))
+	v.add_child(go("OK", "", func(): m.seen_news()))
 
 # ---- perk choice ----
 var pick_time: Label = null

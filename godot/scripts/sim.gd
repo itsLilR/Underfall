@@ -12,6 +12,8 @@ const DRONE_T := 22
 const DRONE_ROCK := 2.0  # drones on rock (their share of a boss is set apart, further down)
 const FLOOR := 60        # metres a minute the run to your first boss of a dive never stays under
 const LIFT_STEP := 1.3   # damage on rock grows this much for every 10 s spent under it
+const FLOOR_AFTER := 30  # past that first boss the pace to stay above is gentler,
+const EASE_PAST := 250   # and it lasts for this many metres
 const SWARM_HIT := 4.0    # during Drone swarm every drone's shot on rock is this much harder
 const SWARM_BOSS := 7.0   # and the drones' part of the damage on a boss is this many times bigger
 const AIMED := 1.8
@@ -81,6 +83,9 @@ const DRAG_STEP := 4.0   # and never more than this far, so a fast swipe is foll
 const TIP := 32.0
 const HOLD := 7
 const HULL := 12.0
+# how tough each kind is: air, rock, gold, red gem (soft, to burst ahead of the drill), blue cell, crate, boss
+const STRENGTH := [0.0, 10.0, 12.0, 3.6, 8.0, 16.0, 10.0]
+const GEM_SEE := 16  # lightning goes for a red gem this close to where it strikes, before anything else
 const UPT := 94.0
 const PICK := 2500.0
 const QUICK := 750.0
@@ -118,7 +123,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -139,6 +144,7 @@ var marks: Array[int] = []
 var lift := 1.0      # the run-up to the first boss: extra damage on rock, never on the boss
 var lift_from := 0   # where the drill was 10 s ago
 var beaten := false  # a boss has been broken this dive, so the run-up is over
+var ease_to := 0     # the depth the gentler stretch after it ends at
 var deal_us := 0     # when the perk pop-up began and how long its sound took, for the lag check
 var sound_us := 0
 var tally := PackedFloat64Array([0, 0, 0, 0, 0, 0])
@@ -328,7 +334,7 @@ func row(r: int) -> Row:
 			else:
 				t = 2 if noise(c * 0.15 + r * 0.12 + 30, r * 0.16 - c * 0.11, seed_ + 7) * 0.8 + noise(c * 0.4, r * 0.4, seed_ + 8) * 0.2 > 0.7 else 1
 		q.t[c] = t
-		q.h[c] = [0, 10, 15, 3.6, 8][t] * tf  # red gems (3) are soft, to burst ahead of the drill
+		q.h[c] = STRENGTH[t] * tf
 	if posmod(r, 60) == 35 and r > cr:
 		var c := 5 + floori(hashf(r, 3, seed_ + 9) * 24)
 		q.t[c] = 5
@@ -629,8 +635,9 @@ func _snapshot() -> Dictionary:
 	return {"ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 
 func _boss_break(r0: int) -> void:
+	if not beaten:  # the first one this dive: a gentler run-up carries on a little past it
+		ease_to = r0 + EASE_PAST
 	beaten = true
-	lift = 1.0
 	_show_hits()  # the last blow
 	boss_hot = false
 	var at := boss_spot()  # read before the fight is put away
@@ -886,25 +893,35 @@ func arc(x: float, y: float) -> void:
 	var seen := {}
 	var path: Array[Vector2i] = [at]
 	var forks := n("fork") + pc(2, 2)
-	_run(at, 9, 2.4, seen, path)
+	var gems: Array[Vector2i] = []
+	for r in range(maxi(0, at.y - GEM_SEE), at.y + GEM_SEE + 1):
+		var q := row(r)
+		for c in C:
+			if q.t[c] == 3 and Vector2(c - at.x, r - at.y).length() <= GEM_SEE:
+				gems.append(Vector2i(c, r))
+	_run(at, 9, 2.4, seen, path, gems)
 	for f in forks:
 		var j: Vector2i = path[mini(path.size() - 1, 1 + f)]
-		_run(j, 5, 1.8, seen, path)
+		_run(j, 5, 1.8, seen, path, gems)
 	_play(990, 0.22, 0.035, "sine", 590)
 
-func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vector2i]) -> void:
+func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vector2i], gems: Array[Vector2i]) -> void:
 	var c := from_.x
 	var r := from_.y
 	for i in m:
 		var best := Vector2i(-999, -999)
 		var bs := 1e9
-		for u in range(-7, 8):
+		for g in gems:  # the nearest red gem still standing
+			if not seen.has(g) and solid(g.x, g.y) and Vector2(g.x - c, g.y - r).length() < bs:
+				bs = Vector2(g.x - c, g.y - r).length()
+				best = g
+		for u in range(-7, 8) if best.x == -999 else []:
 			for v in range(-6, 9):
 				if u * u + v * v < 5 or seen.has(Vector2i(c + u, r + v)) or not solid(c + u, r + v):
 					continue
 				var q := row(r + v)
 				var t: int = q.t[c + u]
-				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < [0, 10, 19, 3.6, 8, 16, 10][t] * tough(r + v) * 0.99 else 0)
+				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < STRENGTH[t] * tough(r + v) * 0.99 else 0)
 				if s < bs:
 					bs = s
 					best = Vector2i(c + u, r + v)
@@ -1461,6 +1478,7 @@ func _reset_dive() -> void:
 	lift = 1.0
 	lift_from = 0
 	beaten = false
+	ease_to = 0
 	fast = 0
 	earned = 0
 	tally.fill(0)
@@ -1599,15 +1617,17 @@ func step() -> void:
 	if xp >= need() and not picking and (not quiet or gear.pick or warping):
 		deal()
 
-## until the first boss of a dive is broken, rock gives way whenever digging gets too slow to get there
+## rock gives way whenever digging gets too slow: until the first boss of a dive is broken, and then,
+## more gently, for a stretch past it. What it has gained is kept for the rest of the dive
 func _run_up() -> void:
 	var got := front - lift_from
 	lift_from = front
-	if beaten or boss_at or warping:
+	if boss_at or warping or (beaten and front >= ease_to):
 		return
-	if got < FLOOR / 6:
+	var slowest := FLOOR_AFTER if beaten else FLOOR
+	if got < slowest / 6:  # metres in 10 s
 		lift *= LIFT_STEP
-	elif got > FLOOR / 3:
+	elif got > slowest / 3:
 		lift = maxf(1.0, lift / LIFT_STEP)
 
 func _advance() -> void:
@@ -1852,7 +1872,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -1888,7 +1908,7 @@ func _unpack_rock(saved: Array) -> void:
 			if t == 6:
 				t = 0  # the slab a boss had before 2.4.1
 			if t and (q.t[c] != t or q.m[c] <= 0):
-				q.m[c] = [0, 10, 19, 3.6, 8, 16, 10][t] * tough(r)  # rock that fell here
+				q.m[c] = STRENGTH[t] * tough(r)  # rock that fell here
 			q.t[c] = t
 			q.h[c] = q.m[c] * b[c * 2 + 1] / 255.0 if t else 0.0
 
@@ -1951,6 +1971,8 @@ func from_save(q: Dictionary) -> void:
 		var lf: Array = was.get("lift", [1.0, false])
 		lift = float(lf[0])
 		beaten = bool(lf[1])
+		# a dive saved by 2.9.3 after its boss gets the stretch too: boss_done remembers where that was
+		ease_to = int(lf[2]) if lf.size() > 2 else (boss_done - BOSS_ROWS + 1 + EASE_PAST if beaten else 0)
 		lift_from = front
 		want = ship.x
 		_unpack_rock(was.get("rock", []))

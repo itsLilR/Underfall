@@ -21,7 +21,8 @@ var save_in := 5.0
 var bench := false
 var touched := false
 
-# 0 dig, 2 gear, 3 away reward, 4 settings, 5 skills, 6 awards, 7 end dive, 8 move save, 9 update, 10 damage
+# 0 dig, 2 gear, 3 away reward, 4 settings, 5 skills, 6 awards, 7 end dive, 8 move save, 9 update, 10 damage,
+# 11 warp, 12 dive summary, 13 boss lost, 14 what's new
 var open := 0
 var rdy := 0
 var haul = null
@@ -77,6 +78,7 @@ func _fill_screen() -> void:
 ## returns the hours since the save was written
 func _load() -> float:
 	if not FileAccess.file_exists(SAVE):
+		sim.gear.news_seen = Data.VER  # a new install has nothing to catch up on
 		return 0.0
 	var q = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 	if not q is Dictionary:
@@ -113,6 +115,8 @@ func _notification(what: int) -> void:
 			later()
 		elif open == 12:
 			keep_digging()
+		elif open == 14:
+			seen_news()
 		elif open == 10 or open in [2, 4, 5, 6]:
 			close()
 		elif open == 0 and paused:
@@ -150,6 +154,7 @@ func open_screen(o: int) -> void:
 			ui.show_awards(0)
 		7: ui.show_end()
 		13: ui.show_lost()
+		14: ui.show_news()
 		8: ui.show_move()
 		9: ui.show_update()
 		10: ui.show_damage()
@@ -403,6 +408,11 @@ func _update_changed() -> void:
 	elif open == 4:
 		ui.show_settings()
 
+func seen_news() -> void:
+	sim.gear.news_seen = Data.VER
+	close()
+	store()
+
 func later() -> void:
 	up.later(offer())
 	close()
@@ -474,6 +484,9 @@ func _process(delta: float) -> void:
 		up.started()
 	if sim.boss_lost and open != 13 and open != 11 and open != 3 and not sim.picking:
 		open_screen(13)
+	# once after an update, when nothing else is waiting
+	if open == 0 and not paused and drawn > 30 and not sim.picking and not bench and str(sim.gear.news_seen) != Data.VER:
+		open_screen(14)
 	if open == 0 and not paused and drawn > 60 and not sim.picking and offer() != "" and not up.was_later(offer()):
 		open_screen(9)
 	if open == 0 or open == 10:

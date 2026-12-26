@@ -85,7 +85,9 @@ const HOLD := 7
 const HULL := 12.0
 # how tough each kind is: air, rock, gold, red gem (soft, to burst ahead of the drill), blue cell, crate, boss
 const STRENGTH := [0.0, 10.0, 12.0, 3.6, 8.0, 16.0, 10.0]
-const GEM_SEE := 16  # lightning goes for a red gem this close to where it strikes, before anything else
+const GEM_SEE := 12  # lightning knows of red gems this close to where it strikes,
+const HOP := 6.5     # and no jump of it is longer than this, in blocks
+const AIM_GEM := 8   # while you aim, a red gem this far on along the beam is popped at once
 const UPT := 94.0
 const PICK := 2500.0
 const QUICK := 750.0
@@ -905,18 +907,43 @@ func arc(x: float, y: float) -> void:
 		_run(j, 5, 1.8, seen, path, gems)
 	_play(990, 0.22, 0.035, "sine", 590)
 
+## the red gem you are aiming at: the first one on from where the beam lands, within a block or two of its line
+func _pop_aimed(h: Dictionary) -> void:
+	var at := cell(h.x, h.y)
+	var dir := Vector2(h.ux, h.uy)
+	var best := Vector2i(-999, -999)
+	var bs := 1e9
+	for u in range(-AIM_GEM, AIM_GEM + 1):
+		for v in range(-AIM_GEM, AIM_GEM + 1):
+			var d := Vector2(u, v)
+			var on := d.dot(dir)
+			if on < -2 or on > AIM_GEM or absf(d.cross(dir)) > 2.5 or on >= bs or not solid(at.x + u, at.y + v):
+				continue
+			if row(at.y + v).t[at.x + u] == 3:
+				bs = on
+				best = Vector2i(at.x + u, at.y + v)
+	if best.x == -999:
+		return
+	bolts.append({"p": jag(h.x, h.y, cx(best.x), cy(best.y)), "l": 24, "w": 2.4, "d": false})
+	by = 1
+	dmg(best.x, best.y, INF)
+	by = 0
+	_play(990, 0.22, 0.035, "sine", 590)
+
 func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vector2i], gems: Array[Vector2i]) -> void:
 	var c := from_.x
 	var r := from_.y
 	for i in m:
 		var best := Vector2i(-999, -999)
-		var bs := 1e9
-		for g in gems:  # the nearest red gem still standing
+		var bs := HOP
+		for g in gems:  # the nearest red gem still standing, if a jump reaches it
 			if not seen.has(g) and solid(g.x, g.y) and Vector2(g.x - c, g.y - r).length() < bs:
 				bs = Vector2(g.x - c, g.y - r).length()
 				best = g
-		for u in range(-7, 8) if best.x == -999 else []:
-			for v in range(-6, 9):
+		if best.x == -999:
+			bs = 1e9
+		for u in range(-4, 5) if best.x == -999 else []:
+			for v in range(-4, 6):
 				if u * u + v * v < 5 or seen.has(Vector2i(c + u, r + v)) or not solid(c + u, r + v):
 					continue
 				var q := row(r + v)
@@ -1156,6 +1183,8 @@ func bore() -> void:
 			stream_on = true
 		if tick % 6 == 0:
 			hit(e, (0.87 if sk("a4") else 0.58) * (AIMED * (1 + 0.1 * sk("b2")) * (1.4 if pc(1, 2) else 1.0) if held != null else 1.0))
+	if (held != null or look != null) and tick % 12 == 0 and h.has("ux"):
+		_pop_aimed(h)
 	if tick % (30 if n("storm") else 45) == 0 or (held != null and pc(1, 1) and tick % 24 == 0 and h.has("c")):
 		arc(h.x, h.y)
 	if tick % 90 == 0:

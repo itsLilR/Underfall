@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.9.4"
-const NEWS := ["Rock stays softer for 250 m past your first boss", "Lightning goes for red gems first; gold rock is softer", "What's new now shows after each update"]
+const VER := "2.9.5"
+const NEWS := ["Lightning jumps are shorter and tighter", "Aim at a red gem and lightning pops it at once"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

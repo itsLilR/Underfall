@@ -770,8 +770,6 @@ func show_settings() -> void:
 		label = "Restart to update"
 		act = func(): m.restart()
 	add(vt, [lbl("Version " + Data.VER, 15, INK, 600), lbl(upd, 13, SOFT, 400, 0, true)])
-	for line in Data.NEWS:  # what this version changed
-		vt.add_child(lbl("• " + str(line), 13, SOFT, 400, 0, true))
 	var bs := hbox(7)
 	add(bs, [grow(go(label, "", act, up.status not in ["checking", "off"])), grow(go("Move save", "", func(): m.open_screen(8), true, true))])
 	add(inner, [vt, bs])

@@ -9,7 +9,7 @@ const OX := Data.OX
 const HP := 10.8
 const SHOCK := 1.5
 const DRONE_T := 22
-const DRONE_ROCK := 2.0  # drones on rock (their share of a boss is set apart, further down)
+const DRONE_ROCK := 8.0  # drones on rock (their share of a boss is set apart, further down)
 const FLOOR := 60        # metres a minute the run to your first boss of a dive never stays under
 const LIFT_STEP := 1.3   # damage on rock grows this much for every 10 s spent under it
 const FLOOR_AFTER := 30  # past that first boss the pace to stay above is gentler,
@@ -84,7 +84,7 @@ const TIP := 32.0
 const HOLD := 7
 const HULL := 12.0
 # how tough each kind is: air, rock, gold, red gem (soft, to burst ahead of the drill), blue cell, crate, boss
-const STRENGTH := [0.0, 10.0, 12.0, 3.6, 8.0, 16.0, 10.0]
+const STRENGTH := [0.0, 10.0, 11.0, 3.6, 8.0, 16.0, 10.0]
 const GEM_SEE := 12  # lightning knows of red gems this close to where it strikes,
 const HOP := 6.5     # and no jump of it is longer than this, in blocks
 const AIM_GEM := 8   # while you aim, a red gem this far on along the beam is popped at once
@@ -1717,9 +1717,14 @@ func _drones() -> void:
 			# the drones share one part of the damage, however many there are
 			_boss_hurt(boss_max(boss_at) * BOSS_DRONE / BOSS_LONG * DRONE_T / 60.0 * (SWARM_BOSS if swarm else 1.0) / drones(), 3)
 			continue
-		var tidy := ledge(floori(cam / CS) + 9, front - 3) if i % 2 else Vector2i(-1, -1)
-		var b := tidy
-		if b.x < 0:
+		# each drone works its own stretch of the floor, on the highest block of a column in it
+		var b := Vector2i(-1, -1)
+		var lane_c := clampi(int((i + r_()) * C / drones()), 0, C - 1)
+		for r in range(maxi(0, floori(cam / CS) + 4), front + 20):
+			if solid(lane_c, r):
+				b = Vector2i(lane_c, r)
+				break
+		if b.x < 0:  # that column is dug out: the nearest block instead
 			var bd := 1e9
 			for r in range(maxi(0, front - 12), front + 16):
 				var t := row(r).t
@@ -1734,7 +1739,7 @@ func _drones() -> void:
 			for k in 4:
 				spark.append({"x": cx(b.x), "y": cy(b.y), "a": r_() * 3 - 1.5, "b": -r_() * 2, "l": 14 + r_() * 8})
 			by = 3
-			area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (1.3 if tidy.x >= 0 else 1.0) * (SWARM_HIT if swarm else 1.0) * DRONE_ROCK)
+			area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (SWARM_HIT if swarm else 1.0) * DRONE_ROCK)
 			by = 0
 
 func _projectiles() -> void:

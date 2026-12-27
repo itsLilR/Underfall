@@ -23,7 +23,7 @@
 | 💠 | **Power-ups** | A capsule floats down every 60 to 90 seconds of digging, and once in each boss fight. Tap it for Frenzy (2.5 times damage, red-hot beams), Drone swarm (4 big extra drones circle the drill and drones hit much harder), Big bang (blasts a round crater 15 m in radius under the drill; 40% of a boss's health) or Time stop (holds the boss clock). Auto play takes it for you after 5 seconds. The Long power-ups skill makes the timed ones last up to 5 s longer. |
 | 🌳 | **Skill tree** | Points from depth, kept for good. A skill opens once everything linked above it is learned. Unlearn one level at a time, or reset the lot, for free. The tree scrolls |
 | 🛡️ | **Gear** | Drill, hull, core and engine pieces, five of each to find, levelled with bolts. The Twin bit gives the drill two tips, each with its own beams |
-| 🔁 | **Dives** | End one for bolts and a permanent boost, which is largest once digging slows to 15 m a minute, averaged over 3 minutes (kept when you close the game). Reaching that also moves the hard rock 150 m deeper |
+| 🔁 | **Dives** | End one for bolts and a permanent boost, which is largest once digging slows to 20 m a minute, averaged over 3 minutes (kept when you close the game). Reaching that also moves the hard rock 150 m deeper |
 | ⏩ | **Warp** | A new dive warps to just past the last boss you broke, with the upgrades you had then. The skipped depth pays out once you drill 250 m past it |
 | 📋 | **Dive summary** | Depth, rocks, bolts and boost after each dive, next to the last one. The warp starts when you tap Keep digging |
 | ⏯️ | **Pause and speed** | Pause screen, and speed at ×1, ×1.5 or ×2 |

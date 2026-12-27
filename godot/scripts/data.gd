@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.13.4"
-const NEWS := ["Power-up timers now look the same as the Overdrive bar"]
+const VER := "2.14"
+const NEWS := ["Wear a whole gear set with one tap on the Sets tab", "Gear pieces stay in the same places on every slot"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

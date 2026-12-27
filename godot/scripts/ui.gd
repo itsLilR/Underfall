@@ -777,8 +777,9 @@ func _equipment(body: VBoxContainer) -> void:
 	its.columns = 3
 	its.add_theme_constant_override("h_separation", 6)
 	its.add_theme_constant_override("v_separation", 6)
-	var order := range(Data.PIECES)
-	order.sort_custom(func(a, b): return a < b if int(q.it[a][2]) == int(q.it[b][2]) else int(q.it[a][2]) < int(q.it[b][2]))
+	var order := range(Data.PIECES).filter(func(k): return _set_of(sel, k) < 0)
+	for s in Data.SETS:
+		order.append(s.at[sel])
 	for k in order:
 		its.add_child(grow(_piece(q, k)))
 	body.add_child(its)
@@ -898,8 +899,27 @@ func _set_card(n: int) -> Control:
 	list.add_child(row)
 	add(list, [lbl("2 pieces: " + d.two, 13, GREEN if worn >= 2 else INK, 600 if worn >= 2 else 400, 0, true),
 		lbl("4 pieces: " + d.four, 13, GREEN if worn >= 4 else INK, 600 if worn >= 4 else 400, 0, true)])
+	var found := range(4).filter(func(i): return sim.has_piece(i, d.at[i])).size()
+	if worn == 4:
+		list.add_child(go("Wearing", "", Callable(), false, true, 40))
+	elif found == 4:
+		list.add_child(go("Wear set", "", func(): _wear(n), true, false, 40))
+	else:
+		list.add_child(go("%d more to find" % (4 - found), "", Callable(), false, true, 40))
 	card.add_child(list)
 	return card
+
+## all four pieces of a set at once; levels belong to the slots, so nothing is lost
+func _wear(n: int) -> void:
+	for i in 4:
+		var k: int = Data.SETS[n].at[i]
+		sim.fresh.erase(i * 8 + k)
+		sim.gear.eq[i] = k
+	view_k = int(sim.gear.eq[sel])
+	m.chord(4, 0.07)
+	m.buzz(35)
+	m.store()
+	show_gear()
 
 func _upgrade() -> void:
 	var c := Meta.gcost(int(sim.gear.lv[sel]))

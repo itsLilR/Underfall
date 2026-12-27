@@ -110,6 +110,7 @@ const QUICK := 750.0
 const BOOST := 25.0
 const PUSH := 500  # a dive that reaches full boost moves the hard rock this many metres down
 const FAST := 500  # metres a minute: no boost above this, and a new dive is warped past it
+const HIST := 10  # dive depths kept for the Records page
 const MASTERY := [5, 15, 30]  # beats of one boss that each pay a skill point
 const SLOW := 20  # metres a minute: full boost
 const MARKS := 19  # a depth mark every 10 s, so the speed is averaged over 3 minutes
@@ -142,7 +143,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -1731,6 +1732,10 @@ func scrap() -> int:
 func end_dive() -> void:
 	var lost := boss_lost if boss_lost else boss_at
 	var soft := lift  # kept through the restart, so the way back down is not hard again
+	if front > 0:  # the Records page draws the last few
+		gear.hist.append(front)
+		while gear.hist.size() > HIST:
+			gear.hist.pop_front()
 	if boss_lost:
 		gear.grudge[str(lost)] = mini(int(gear.grudge.get(str(lost), 0)) + 1, GRUDGE_MAX)
 	_reset_dive()

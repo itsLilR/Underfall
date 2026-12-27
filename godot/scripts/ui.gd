@@ -56,7 +56,7 @@ var view_k := 0
 var tv := "b1"
 var show_picked := false  # the next tree page scrolls to the picked skill
 var scroll_was := 0
-var award_tab := 0     # the Awards page: 0 achievements, 1 boss log
+var award_tab := 0     # the Awards page: 0 achievements, 1 boss log, 2 records
 var sure := false
 var refresh_screen: Callable
 var live_key := ""
@@ -1002,8 +1002,9 @@ func show_settings() -> void:
 	v.add_child(lbl(about.get(sim.gear.prio, ""), 13, SOFT, 400, 0, true))
 	v.add_child(lbl("Sound and touch", 16, INK, 600))
 	var two := hbox(7)
-	add(two, [grow(_switch("Sound", "", sim.gear.snd, func(): _toggle("snd"))), grow(_switch("Vibration", "", sim.gear.vib, func(): _toggle("vib")))])
+	add(two, [grow(_switch("Sound", "", sim.gear.snd, func(): _toggle("snd"))), grow(_switch("Music", "", sim.gear.mus, func(): _toggle("mus")))])
 	v.add_child(two)
+	v.add_child(_switch("Vibration", "", sim.gear.vib, func(): _toggle("vib")))
 	v.add_child(_row("Aim", _chips([["stick", "Joystick"], ["drag", "Drag"]], sim.gear.aim, 2, func(k):
 		sim.gear.aim = k
 		m.ping(8, 0.3, 0.06)
@@ -1042,6 +1043,8 @@ func _toggle(k: String) -> void:
 	sim.gear[k] = not sim.gear[k]
 	if k == "snd":
 		m.sfx.on = sim.gear.snd
+	if k == "mus":
+		m.sfx.music(sim.gear.mus)
 	if k == "vib":
 		m.buzz(45)
 	m.ping(10, 0.3, 0.07)
@@ -1290,6 +1293,9 @@ func show_awards(keep_scroll := -1) -> void:
 	if award_tab == 1:
 		_boss_log(v, old if keep_scroll < 0 else keep_scroll)
 		return
+	if award_tab == 2:
+		_records(v)
+		return
 	var stars := sim.stars
 	v.add_child(_header("Achievements", lbl("%d star%s" % [stars, "" if stars == 1 else "s"], 15, Color("ffd35c"), 600)))
 	v.add_child(_award_tabs())
@@ -1321,7 +1327,7 @@ func show_awards(keep_scroll := -1) -> void:
 
 ## the two halves of the Awards page
 func _award_tabs() -> Control:
-	return _tabs(["Achievements", "Boss log"], award_tab, func(i):
+	return _tabs(["Achievements", "Boss log", "Records"], award_tab, func(i):
 		award_tab = i
 		show_awards(0))
 
@@ -1334,6 +1340,57 @@ func _tabs(names: Array, current: int, act: Callable) -> Control:
 		b.custom_minimum_size.y = 38
 		h.add_child(grow(b))
 	return h
+
+## bests and totals, and the last few dives as bars
+func _records(v: VBoxContainer) -> void:
+	v.add_child(_header("Records", lbl("Best %d m" % int(sim.gear.best), 15, GREEN, 600)))
+	v.add_child(_award_tabs())
+	var beats := 0
+	for r in sim.gear.log.values():
+		beats += int(r.n)
+	var st: Dictionary = sim.gear.st
+	var rows_ := [["Dives ended", Data.fmt(float(st.get("dives", 0)))], ["Metres drilled", Data.fmt(float(st.get("m", 0)))],
+		["Rocks broken", Data.fmt(float(st.get("rock", 0)))], ["Gold blocks", Data.fmt(float(st.get("gold", 0)))],
+		["Overdrives", Data.fmt(float(st.get("over", 0)))], ["Bosses beaten", str(beats)]]
+	var list := vbox(6)
+	for pair in rows_:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", box(PANEL, 11, Color(0, 0, 0, 0), 0, Vector4(12, 7, 12, 7)))
+		var line := hbox(6)
+		line.add_child(grow(lbl(pair[0], 14, SOFT, 400)))
+		line.add_child(lbl(pair[1], 15, INK, 600, HORIZONTAL_ALIGNMENT_RIGHT))
+		card.add_child(line)
+		list.add_child(card)
+	v.add_child(list)
+	v.add_child(lbl("Your last dives", 16, INK, 600))
+	var hist: Array = sim.gear.hist
+	if hist.is_empty():
+		v.add_child(lbl("End a dive and its depth shows here.", 13, SOFT, 400, 0, true))
+	else:
+		var top := 1
+		for d in hist:
+			top = maxi(top, int(d))
+		var bars := hbox(4)
+		bars.custom_minimum_size.y = 130
+		for i in Sim.HIST:
+			var col := vbox(3)
+			col.alignment = BoxContainer.ALIGNMENT_END
+			if i < hist.size():
+				var d := int(hist[i])
+				var num := lbl(("%.1fk" % (d / 1000.0)) if d >= 1000 else str(d), 10, INK, 500, HORIZONTAL_ALIGNMENT_CENTER)
+				col.add_child(num)
+				var bar := panel(box(Color("ffc77f") if i == hist.size() - 1 else Color("8a6a52"), 4))
+				bar.custom_minimum_size.y = _bar_height(d, top)
+				col.add_child(bar)
+			bars.add_child(grow(col))
+		v.add_child(bars)
+		v.add_child(lbl("Oldest on the left, newest on the right.", 12, SOFT, 400, 0, true))
+	screen.set_meta("tab", 2)
+	refresh_screen = show_awards
+
+## a bar's height for this depth against the deepest shown
+func _bar_height(d: int, top: int) -> float:
+	return maxf(4.0, 100.0 * d / top)
 
 ## the five creatures: unlocked as they are beaten, with how you have done against each
 func _boss_log(v: VBoxContainer, scroll: int) -> void:

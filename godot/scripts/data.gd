@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.17"
-const NEWS := ["A full-boost dive now softens 500 m of rock, up from 150 m", "Gold numbers are doubled, prices too", "Damage list shows shares only, and weak spot hits look like other hits"]
+const VER := "2.18"
+const NEWS := ["A Records page on Awards", "Soft background music, off until you switch it on"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

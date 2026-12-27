@@ -44,6 +44,7 @@ func _ready() -> void:
 	_fill_screen()
 	ui.setup(self)
 	sfx.on = bool(sim.gear.snd)
+	sfx.music(bool(sim.gear.mus))
 	sim.sound.connect(sfx.ping)
 	sim.gold_ting.connect(func(f): if open == 0: sfx.ting(f))
 	sim.dealt.connect(_deal)

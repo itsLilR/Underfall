@@ -252,7 +252,8 @@ func _ship_tex(step: int) -> Texture2D:
 	# the drill itself: one point, or the Twin bit's two, as the gear page draws them
 	var tips: Array
 	if int(sim.gear.eq[0]) == 3:
-		tips = []
+		# a gold bridge fills the space between the two bits, so nothing dark shows there
+		tips = [[_pts([-4, 8, 4, 8, 7, 22, -7, 22]), drill.darkened(0.18)]]
 		for x0 in [-TWIN_X, TWIN_X]:
 			tips.append([_pts([x0 - 6, 8, x0 - 3, 21, x0, 31, x0 + 3, 21, x0 + 6, 8]), drill])
 			tips.append([_pts([x0 - 5, 13, x0, 16, x0 + 5, 12, x0 + 4.5, 15.5, x0, 19, x0 - 4.5, 16.5]), drill.darkened(0.45)])
@@ -281,7 +282,7 @@ func _ship_tex(step: int) -> Texture2D:
 		for x in range(1, PN - 1):
 			if int(sim.gear.eq[0]) == 3:  # outlines from both sides would fill the gap with black
 				var local := (Vector2(x + 0.5, y + 0.5) - Vector2(PN, PN) / 2.0).rotated(-a) / 0.56
-				if absf(local.x) < TWIN_X - 4.0 and local.y > 11.0:
+				if absf(local.x) < TWIN_X - 1.0 and local.y > 11.0:
 					continue
 			if src.get_pixel(x, y).a == 0 and (src.get_pixel(x - 1, y).a > 0 or src.get_pixel(x + 1, y).a > 0 or src.get_pixel(x, y - 1).a > 0 or src.get_pixel(x, y + 1).a > 0):
 				img.set_pixel(x, y, Color8(26, 13, 24))

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.11.2"
-const NEWS := ["Dig into a boss box and the rest of its cover breaks, so the fight starts at once", "New ground now opens with a title card showing its bonus"]
+const VER := "2.11.3"
+const NEWS := ["Big bang is bigger: a wider crater and more boss damage", "Twin bit: no more black gap between the two tips"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

@@ -586,7 +586,26 @@ func _top(ci: CanvasItem) -> void:
 				var d := Vector2.from_angle(k * TAU / 4)
 				ci.draw_line(aim + d * 6.0, aim + d * 14.0, Color.WHITE, 1.5)
 
+## the card for new ground: slides in below the fight and above the joystick, then fades
+func _title_card(ci: CanvasItem) -> void:
+	if sim.title_t <= 0:
+		return
+	var k := minf(1.0, (Sim.TITLE - sim.title_t) / 16.0)
+	var a := k * minf(1.0, sim.title_t / 30.0)
+	var x := -60.0 * pow(1.0 - k, 2)
+	var y := sim.cam + 338
+	var z: Array = Data.LAYERS[sim.title_layer]
+	var accent := Sim.hsl(z[1], 0.75, 0.68)
+	ci.draw_rect(Rect2(0, y, W, 72), Color(0.06, 0.035, 0.06, 0.88 * a))
+	for edge in [y, y + 70]:
+		ci.draw_rect(Rect2(0, edge, W, 2), Color(accent, a))
+	var good: String = z[2]
+	ci.draw_string(font, Vector2(x, y + 31), z[0], HORIZONTAL_ALIGNMENT_CENTER, W, 26, Color(accent, a))
+	ci.draw_string(font, Vector2(-x, y + 49), "Plain ground" if good == "" else good.left(1).to_upper() + good.substr(1) + " here", HORIZONTAL_ALIGNMENT_CENTER, W, 15, Color(1, 1, 1, a))
+	ci.draw_string(font, Vector2(-x, y + 64), "+25 bolts", HORIZONTAL_ALIGNMENT_CENTER, W, 12, Color(1, 0.82, 0.54, a))
+
 func _floating(ci: CanvasItem) -> void:
+	_title_card(ci)
 	for t in sim.hits:  # damage numbers off the creature: they pop, then fade
 		var size := 22 if t.big else (15 if t.hot else 13)
 		var a: float = minf(1, t.l / 14.0)

@@ -50,6 +50,7 @@ const DEEP_BOSS := 0.04   # and each boss deeper has this much more health,
 const DEEP_MAX := 0.5     # up to this
 const BOSS_PAST := 250  # metres past a warped-to boss before the skipped depth pays out
 const BOSS_ROWS := 6
+const TITLE := 170    # ticks the new ground's title card stays up
 const BOSS_NEAR := 5    # metres short of a creature's pocket at which all the rock over it gives way
 const BOSS_C0 := 6       # the columns it covers, wide enough to stop the drill
 const BOSS_C1 := 28
@@ -167,6 +168,8 @@ var shake := 0.0
 var chain := 0
 var ch_t := 0
 var banner := 0
+var title_t := 0      # ticks left of the title card for new ground
+var title_layer := 0
 var banner_text := ""
 var note := ""
 var layer := 0
@@ -569,6 +572,17 @@ func boss_cut(from_: Vector2, e: Dictionary) -> Dictionary:
 		s += 2.0
 	return e
 
+## true once the digging has broken into the rock just over the creature's pocket
+func _exposed(r0: int) -> bool:
+	for r in [r0 - 2, r0 - 1]:
+		var q: Row = rows.get(r)  # not made yet means not dug yet
+		if q == null:
+			continue
+		for c in range(2, C - 2):
+			if q.t[c] == 0 and q.m[c] > 0:  # rock that was there and is gone, not a natural hollow
+				return true
+	return false
+
 ## everything left above the creature's pocket breaks at once, so the fight starts straight away
 func _open_up(r0: int) -> void:
 	var broke := false
@@ -590,7 +604,7 @@ func _boss_tick() -> void:
 		return
 	if boss_at == 0:
 		var next := maxi(BOSS_EVERY, (boss_done / BOSS_EVERY + 1) * BOSS_EVERY)
-		if front >= next - BOSS_NEAR and front < next:
+		if front < next and (front >= next - BOSS_NEAR or _exposed(next)):
 			_open_up(next)
 		var r0 := (front + 2) / BOSS_EVERY * BOSS_EVERY
 		if r0 < BOSS_EVERY or r0 <= boss_done or front < r0 - 2:
@@ -1647,6 +1661,7 @@ func _reset_dive() -> void:
 	xc = 0
 	up_t = 0
 	picking = false
+	title_t = 0
 	note = "+%s%% power for good" % str(g) if g else "New dive"
 	banner = 110
 	banner_text = Data.LAYERS[0][0]
@@ -1675,6 +1690,8 @@ func step() -> void:
 		over -= 1
 	if banner > 0:
 		banner -= 1
+	if title_t > 0:
+		title_t -= 1
 	if ship.kick > 0:
 		ship.kick -= 1
 	var ty := front * CS - 96 + sin(tick * 0.04) * 4
@@ -1822,11 +1839,9 @@ func _advance() -> void:
 		var L := front / Data.LAY
 		if L > layer:
 			layer = L
-			banner = 150
-			banner_text = Data.LAYERS[layer % 5][0]
+			title_t = TITLE
+			title_layer = layer % 5
 			gear.parts += 25
-			var good: String = Data.LAYERS[layer % 5][2]
-			note = "+25 bolts" if good == "" else "+25 bolts, %s" % good
 	cut_r = maxi(cut_r, front - 26)
 	for k in rows.keys():
 		if k < front - 26:

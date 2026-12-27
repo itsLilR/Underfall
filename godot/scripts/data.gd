@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.11.1"
-const NEWS := ["The rock over a boss gives way once you are 5 m from it", "Gear page: End dive no longer slips under the bottom bar", "The End dive recommendation is plain text now", "Twin bit: beams come out of each tip, and the black square is gone"]
+const VER := "2.11.2"
+const NEWS := ["Dig into a boss box and the rest of its cover breaks, so the fight starts at once", "New ground now opens with a title card showing its bonus"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.12.0"
-const NEWS := ["Blue cells add a second to a running overdrive, up to double", "Drones sit beside the drill, clear of the top of the screen", "Twin bit is a bit shorter"]
+const VER := "2.13.0"
+const NEWS := ["Gear sets: wear 2 or 4 matching pieces for a bonus", "4 new gear pieces, one for each slot", "Every drill bit has a new look", "The Gear page lists all five sets"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -182,10 +182,23 @@ const DECK := [
 ## offered only when every perk above is maxed; no limit
 const REPEAT := [["power", "Overcharge", 9999, 0], ["riches", "Rich veins", 9999, 0], ["cache", "Bolt cache", 9999, 0]]
 
-const PIECES := 5  # per gear slot
+const PIECES := 6  # per gear slot
+const INFERNO := 0
+const TEMPEST := 1
+const PROSPECT := 2
+const HUNTER := 3
+const SWARM_SET := 4
+## gear sets: "at" is the piece in each slot (drill, hull, core, engine); "two" and "four" are what wearing that many gives
+const SETS := [
+	{"n": "Inferno", "c": "ff7a5a", "at": [1, 4, 1, 1], "two": "Mortar and explosions do 20% more damage", "four": "Every mortar shell bursts twice"},
+	{"n": "Tempest", "c": "8fb0ff", "at": [3, 1, 2, 3], "two": "Lightning does 20% more damage", "four": "Lightning strikes 30% more often"},
+	{"n": "Prospector", "c": "ffd35c", "at": [2, 3, 3, 2], "two": "15% more gold", "four": "Overdrive gives gold ×3 instead of ×2"},
+	{"n": "Hunter", "c": "ff8fb0", "at": [4, 2, 5, 4], "two": "15% more damage to bosses", "four": "3 s more on the boss clock"},
+	{"n": "Swarm", "c": "c8f07a", "at": [5, 5, 4, 5], "two": "One extra drone", "four": "Drones do 50% more damage"},
+]
 const SLOT_COLOURS := [
-	["c4bbaa", "ff7a5a", "9fc7ff", "ffd35c", "ff8fb0"], ["e0784e", "7d9cf0", "f0a04b", "8fc46a", "ff6b6b"],
-	["ffb84d", "8ff5ff", "c9a2ff", "9be8a0", "c8f07a"], ["c4bbaa", "ff9a7a", "ffd35c", "b98aff", "7fe0c8"],
+	["c4bbaa", "ff7a5a", "9fc7ff", "ffd35c", "ff8fb0", "d7e04a"], ["e0784e", "7d9cf0", "f0a04b", "8fc46a", "ff6b6b", "a6d34f"],
+	["ffb84d", "8ff5ff", "c9a2ff", "9be8a0", "c8f07a", "ff7a9a"], ["c4bbaa", "ff9a7a", "ffd35c", "b98aff", "7fe0c8", "8fe3a0"],
 ]
 
 static func fmt(n: float) -> String:
@@ -221,7 +234,9 @@ static func perk_text(k: String, l: int, sim) -> String:
 		"storm": return "Lightning on every tap, and it strikes 50% more often"
 		"shell": return "Mortar shells: %d » %d" % [3 + l * 2, 5 + l * 2]
 		"big": return "Mortar: blast and damage +%d%% » +%d%%" % [l * 20, l * 20 + 20]
-		"drone": return "Drones: %d » %d" % [2 + l + sim.bay(), 3 + l + sim.bay()]
+		"drone":
+			var base: int = 2 + l + sim.bay() + sim.pc(2, 4) + (1 if sim.has_set(SWARM_SET, 2) else 0)
+			return "Drones: %d » %d" % [base, base + 1]
 		"vol": return "Chance broken rock explodes: %.1f%% » %.1f%%" % [l * 0.6, l * 0.6 + 0.6]
 		"gold": return "Gold nugget value: +%d%% » +%d%%" % [roundi((pow(1.6, l) - 1) * 100), roundi((pow(1.6, l + 1) - 1) * 100)]
 		"grind": return "Beam width: +%d%% » +%d%%" % [l * 30, l * 30 + 30]

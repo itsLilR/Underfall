@@ -26,6 +26,7 @@ const FRENZY_X := 2.5     # all damage during Frenzy
 const DIE_HIT := 34       # ticks from losing to the boss's strike landing
 const DIE_SHOW := 115     # and to the screen that says so
 const BOOM_T := 90        # how long a broken boss takes to blow apart
+const HUNT_WEAK := 1.75   # the weak spot bonus with the Hunter core
 const OVER_CELL := 60     # ticks a blue cell adds to a running overdrive: one second
 const WEAK := 1.5          # laser damage while your aim runs through the glowing patch
 const WEAK_REACH := 90.0   # how far past the first block it stops on the aim still counts
@@ -110,7 +111,7 @@ const FAST := 500  # metres a minute: no boost above this, and a new dive is war
 const MASTERY := [5, 15, 30]  # beats of one boss that each pay a skill point
 const SLOW := 20  # metres a minute: full boost
 const MARKS := 19  # a depth mark every 10 s, so the speed is averaged over 3 minutes
-const PERCH := [Vector2(-31, 0), Vector2(31, 0), Vector2(-48, -10), Vector2(48, -10), Vector2(-31, 19), Vector2(31, 19), Vector2(-48, 9), Vector2(48, 9), Vector2(-66, -1), Vector2(66, -1)]
+const PERCH := [Vector2(-31, 0), Vector2(31, 0), Vector2(-48, -10), Vector2(48, -10), Vector2(-31, 19), Vector2(31, 19), Vector2(-48, 9), Vector2(48, 9), Vector2(-66, -1), Vector2(66, -1), Vector2(-66, 17), Vector2(66, 17)]
 
 class Row:
 	var t := PackedByteArray()  # 0 air, 1 rock, 2 gold, 3 explosive, 4 energy, 5 crate
@@ -262,6 +263,34 @@ func n(k: String) -> int:
 func pc(i: int, k: int) -> int:
 	return 1 if int(gear.eq[i]) == k else 0
 
+## how many pieces of a set are worn
+func set_worn(k: int) -> int:
+	var worn := 0
+	for i in 4:
+		worn += pc(i, Data.SETS[k].at[i])
+	return worn
+
+func has_set(k: int, need: int) -> bool:
+	return set_worn(k) >= need
+
+func drone_x() -> float:  # Nest hull and the Swarm set
+	return (1.25 if pc(1, 5) else 1.0) * (1.5 if has_set(Data.SWARM_SET, 4) else 1.0)
+
+func weak_x() -> float:  # Hunter core
+	return HUNT_WEAK if pc(2, 5) else WEAK
+
+func zap_x() -> float:  # lightning damage
+	return 1.2 if has_set(Data.TEMPEST, 2) else 1.0
+
+func zap_every() -> int:  # ticks between lightning strikes
+	return roundi((30 if n("storm") else 45) / (1.3 if has_set(Data.TEMPEST, 4) else 1.0))
+
+func blast_x() -> float:  # mortar and explosions
+	return 1.2 if has_set(Data.INFERNO, 2) else 1.0
+
+func over_gold() -> int:
+	return 3 if has_set(Data.PROSPECT, 4) else 2
+
 func bay() -> int:
 	return ceili(sk("s3") / 2.0)
 
@@ -315,7 +344,7 @@ func lances(t := -1) -> int:
 	return 2 * (t + pc(0, 3)) if t else 1 + pc(0, 3)
 
 func drones() -> int:
-	return 2 + n("drone") + bay() + pc(2, 4) + (4 if swarm else 0)
+	return 2 + n("drone") + bay() + pc(2, 4) + (1 if has_set(Data.SWARM_SET, 2) else 0) + (4 if swarm else 0)
 
 func upt() -> float:
 	return UPT / (1.0 + 0.15 * sk("a3"))
@@ -411,7 +440,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	stat("rock")
 	if t == 2:
 		stat("gold")
-	var v: float = [0, 1, 7, 2, 3, 6][t] * mult(r) * b * (2 if over else 1) * (pow(1.6, n("gold")) * (1 + 0.5 * pc(3, 2)) if t == 2 else 1.0) * gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x() * (1.0 + 0.05 * n("riches"))
+	var v: float = [0, 1, 7, 2, 3, 6][t] * mult(r) * b * (over_gold() if over else 1) * (pow(1.6, n("gold")) * (1 + 0.5 * pc(3, 2)) if t == 2 else 1.0) * gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x() * (1.0 + 0.05 * n("riches")) * (1.15 if has_set(Data.PROSPECT, 2) else 1.0)
 	var x := cx(c)
 	var y := cy(r)
 	var hu: float = Data.LAYERS[posmod(floori(float(r) / Data.LAY), 5)][1]
@@ -687,14 +716,14 @@ func _boss_tick() -> void:
 	tap_weak = maxi(0, tap_weak - 1)
 	var full := boss_max(boss_at)
 	if boss_hot:
-		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0 * (1.0 if boss_aimed else SWEEP_SHARE) * (WEAK if boss_weak else 1.0), 0)
-	var every := 30 if n("storm") else 45
+		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0 * (1.0 if boss_aimed else SWEEP_SHARE) * (weak_x() if boss_weak else 1.0), 0)
+	var every := zap_every()
 	if tick % every == 0:
 		var mid := boss_spot()
 		bolts.append({"p": jag(ship.x, ship.y + 20, mid.x, mid.y), "l": 24, "w": 3.0, "d": false})
 		for j in 3:
 			spark.append({"x": mid.x, "y": mid.y, "a": r_() * 3 - 1.5, "b": -r_() * 2.2, "l": 14 + r_() * 10, "c": Color("a5ecff")})
-		_boss_hurt(full * BOSS_ARC / BOSS_LONG * every / 60.0, 1)
+		_boss_hurt(full * BOSS_ARC / BOSS_LONG * (30 if n("storm") else 45) / 60.0 * zap_x(), 1)
 	if tick % int(18 * speed) == 0:
 		_show_hits()
 	if boss_hp <= 0:
@@ -714,6 +743,8 @@ func _boss_hurt(amount: float, kind: int) -> void:
 	if boss_at == 0 or quiet or boss_lost:
 		return
 	amount *= boss_edge()
+	if has_set(Data.HUNTER, 2):
+		amount *= 1.15
 	if frenzy:
 		amount *= FRENZY_X
 	amount = clampf(amount, 0.0, maxf(0.0, boss_hp))
@@ -764,7 +795,7 @@ func boss_limit() -> int:
 
 ## ticks to break a boss in: the Boss clock skill adds a second a level
 func boss_time() -> int:
-	return BOSS_TIME + 60 * sk("k1")
+	return BOSS_TIME + 60 * sk("k1") + (180 if has_set(Data.HUNTER, 4) else 0)
 
 ## ticks a timed power-up lasts: the Long power-ups skill adds a second a level
 func lasting(base: int) -> int:
@@ -1157,8 +1188,9 @@ func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vecto
 		seen[best] = true
 		bolts.append({"p": jag(cx(c), cy(r), cx(best.x), cy(best.y)), "l": 24, "w": maxf(1, w - i * 0.12), "d": false})
 		by = 1
-		area(best.x, best.y, 1.6, pw(1) * Data.BAL[1])
-		dmg(best.x, best.y, pw(1) * Data.BAL[1])
+		var zap := pw(1) * Data.BAL[1] * zap_x()
+		area(best.x, best.y, 1.6, zap)
+		dmg(best.x, best.y, zap)
 		by = 0
 		for j in 3:
 			spark.append({"x": cx(best.x), "y": cy(best.y), "a": r_() * 3 - 1.5, "b": -r_() * 2.2, "l": 14 + r_() * 10, "c": Color("a5ecff")})
@@ -1398,7 +1430,7 @@ func bore() -> void:
 			hit(e, (0.87 if sk("a4") else 0.58) * (AIMED * (1 + 0.1 * sk("b2")) * (1.4 if pc(1, 2) else 1.0) if held != null else 1.0))
 	if (held != null or look != null) and tick % 12 == 0 and h.has("ux"):
 		_pop_aimed(h)
-	if tick % (30 if n("storm") else 45) == 0 or (held != null and pc(1, 1) and tick % 24 == 0 and h.has("c")):
+	if tick % zap_every() == 0 or (held != null and pc(1, 1) and tick % 24 == 0 and h.has("c")):
 		arc(h.x, h.y)
 	if tick % 90 == 0:
 		lob(h, true)
@@ -1481,7 +1513,7 @@ func unpack() -> void:
 		new_piece = true
 		piece_found.emit(p.x, p.y)
 	else:
-		var p := 8 + floori(front / 40.0)
+		var p := int((8 + floori(front / 40.0)) * (1.5 if pc(3, 5) else 1.0))  # Courier engine
 		gear.parts += p
 		txt.append({"x": x, "y": ship.y + 100, "l": 110, "s": "Crate: +%d bolts" % p, "c": Color("ffe3b0"), "big": false})
 
@@ -1940,7 +1972,7 @@ func _advance() -> void:
 
 ## all the drones fire together, so who shoots what can be shared out with no two shots crossing
 func _drones() -> void:
-	if tick % DRONE_T:
+	if tick % (18 if pc(0, 5) else DRONE_T):  # the Hive bit's drones fire sooner
 		return
 	var count := drones()
 	var at: Array[Vector2] = []
@@ -1951,7 +1983,7 @@ func _drones() -> void:
 		for i in count:
 			bolts.append({"p": PackedVector2Array([at[i], mid]), "l": 15, "w": 2.6, "d": true})
 			# the drones share one part of the damage, however many there are
-			_boss_hurt(boss_max(boss_at) * BOSS_DRONE / BOSS_LONG * DRONE_T / 60.0 * (SWARM_BOSS if swarm else 1.0) / count, 3)
+			_boss_hurt(boss_max(boss_at) * BOSS_DRONE / BOSS_LONG * DRONE_T / 60.0 * (SWARM_BOSS if swarm else 1.0) * drone_x() / count, 3)
 		return
 	var aims := _drone_aims(at)
 	for i in count:
@@ -1962,7 +1994,7 @@ func _drones() -> void:
 		for k in 4:
 			spark.append({"x": cx(b.x), "y": cy(b.y), "a": r_() * 3 - 1.5, "b": -r_() * 2, "l": 14 + r_() * 8})
 		by = 3
-		area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (SWARM_HIT if swarm else 1.0) * DRONE_ROCK)
+		area(b.x, b.y, 2.6, pw(3) * Data.BAL[3] * (SWARM_HIT if swarm else 1.0) * DRONE_ROCK * drone_x())
 		by = 0
 
 ## a block for each drone: one stretch of floor each, on the highest block of a column in it
@@ -2015,11 +2047,13 @@ func _projectiles() -> void:
 			keep.append(s)
 			continue
 		if s.has("boss"):
-			_boss_hurt(s.boss, 2)
+			_boss_hurt(s.boss * blast_x() * (2 if has_set(Data.INFERNO, 4) else 1), 2)
 			rings.append({"x": s.x1, "y": s.y1, "r": 5.0, "m": 34.0, "c": Color8(255, 150, 110), "f": true})
 			continue
 		var at := cell(s.x1, s.y1)
 		booms.append({"c": at.x, "r": at.y, "d": 3.5 * (1 + 0.2 * n("big") + 0.04 * sk("s2")), "p": pw(2) * (1 + 0.2 * n("big")), "w": 1, "s": 0})
+		if has_set(Data.INFERNO, 4):  # and again a moment later
+			booms.append({"c": at.x, "r": at.y, "d": 3.5 * (1 + 0.2 * n("big") + 0.04 * sk("s2")), "p": pw(2) * (1 + 0.2 * n("big")), "w": 10, "s": 0})
 	shells = keep
 	var now := booms
 	booms = []
@@ -2030,7 +2064,7 @@ func _projectiles() -> void:
 			later.append(b)
 			continue
 		by = b.s if b.s else 2
-		var p: float = b.p * Data.BAL[by]
+		var p: float = b.p * Data.BAL[by] * blast_x()
 		var d: float = b.d * (1.0 + 0.25 * pc(1, 4))
 		if b.get("crater", false):
 			# everything inside breaks and nothing outside is touched, however worn the rock is

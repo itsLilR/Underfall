@@ -418,7 +418,7 @@ func update_hud(delta: float) -> void:
 	var od := clampf(float(sim.over) / sim.over_full if sim.over else float(sim.charge) / sim.cells_needed(), 0, 1)
 	od_fill.size.x = 328 * od
 	od_fill.visible = od > 0.01
-	od_l.text = "Overdrive %d s, gold ×2" % ceili(sim.over * 0.0166 / sim.speed) if sim.over else ("Overdrive: %d of %d blue cells" % [sim.charge, sim.cells_needed()] if sim.charge else "")
+	od_l.text = "Overdrive %d s, gold ×%d" % [ceili(sim.over * 0.0166 / sim.speed), sim.over_gold()] if sim.over else ("Overdrive: %d of %d blue cells" % [sim.charge, sim.cells_needed()] if sim.charge else "")
 	var pw: String = sim.pow_text()
 	if pw:
 		od_l.text = pw if od_l.text == "" else od_l.text + "  ·  " + pw
@@ -583,6 +583,9 @@ func show_gear() -> void:
 	var line := hbox()
 	add(line, [grow(lbl(z[0], 18, zc, 600)), lbl(Data.RAR[int(z[2])][0] + ("" if own else ", found in crates"), 13, Data.RAR[int(z[2])][1])])
 	add(gd, [line, lbl(z[1], 14, INK, 400, 0, true)])
+	var mine := _set_of(sel, view_k)
+	if mine >= 0:
+		gd.add_child(lbl("%s set, %d of 4 worn" % [Data.SETS[mine].n, sim.set_worn(mine)], 13, Color(Data.SETS[mine].c), 600))
 	body.add_child(gd)
 
 	var gs := PanelContainer.new()
@@ -604,12 +607,18 @@ func show_gear() -> void:
 			found += 1
 	body.add_child(lbl("%s pieces: %d of %d found. Tap one to use it." % [q.n, found, Data.PIECES], 13, SOFT, 400, 0, true))
 
-	var its := hbox(4)
+	var its := GridContainer.new()
+	its.columns = 3
+	its.add_theme_constant_override("h_separation", 4)
+	its.add_theme_constant_override("v_separation", 4)
 	var order := range(Data.PIECES)
 	order.sort_custom(func(a, b): return a < b if int(q.it[a][2]) == int(q.it[b][2]) else int(q.it[a][2]) < int(q.it[b][2]))
 	for k in order:
 		its.add_child(grow(_piece(q, k)))
 	body.add_child(its)
+	body.add_child(lbl("Sets: wear 2 or 4 pieces of one for its bonus.", 13, SOFT, 400, 0, true))
+	for n in Data.SETS.size():
+		body.add_child(_set_card(n))
 	sc.set_deferred("scroll_vertical", old)
 
 	var g := sim.gain()
@@ -645,8 +654,19 @@ func _rigs() -> Control:
 	area.custom_minimum_size = Vector2(336, 176)
 	var eq: Array = sim.gear.eq
 	var col := func(i: int) -> String: return data.slots[i].it[int(eq[i])][3]
-	var drill := "M32 100h26L42 142zM62 100h26L78 142z" if int(eq[0]) == 3 else "M40 104h40L60 146z"
-	var body := '<ellipse cx="60" cy="152" rx="34" ry="6" fill="#0b060b"/><path d="M26 34l-10-16M94 34l10-16" stroke="%s" stroke-width="9" stroke-linecap="round"/><path d="%s" fill="%s"/><path d="M60 118C74 114 104 98 100 58 96 18 24 18 20 58c-4 40 26 56 40 60z" fill="#ffe9c9"/><path d="M23 82c6 22 26 33 37 36 11-3 31-14 37-36z" fill="%s"/><circle cx="60" cy="56" r="22" fill="#2a1a24"/><circle cx="60" cy="56" r="14" fill="%s"/>' % [col.call(3), drill, col.call(0), col.call(1), col.call(2)]
+	var bit := int(eq[0])
+	# every bit is built like the Twin bit, a mount and a point, with its own touch
+	var point := "M48 114l12 34 12-34z"
+	var drill: String = "M46 101h28v13H46z" + point
+	if bit == 2:
+		drill = "M49 101h22v13H49zM51 114l9 46 9-46z"
+	elif bit == 3:
+		drill = "M32 100h26L42 142zM62 100h26L78 142z"
+	elif bit == 4:
+		drill += "M34 103h9v11h-9zM77 103h9v11h-9z"
+	elif bit == 5:
+		drill = "M52 101h16l9 7-9 7H52l-9-7z" + point + "M36 118h7v7h-7zM77 118h7v7h-7z"
+	var body := '<ellipse cx="60" cy="152" rx="34" ry="6" fill="#0b060b"/><path d="M26 34l-10-16M94 34l10-16" stroke="%s" stroke-width="9" stroke-linecap="round"/><path d="%s" fill="%s"/>%s<path d="M60 118C74 114 104 98 100 58 96 18 24 18 20 58c-4 40 26 56 40 60z" fill="#ffe9c9"/><path d="M23 82c6 22 26 33 37 36 11-3 31-14 37-36z" fill="%s"/><circle cx="60" cy="56" r="22" fill="#2a1a24"/><circle cx="60" cy="56" r="14" fill="%s"/>' % [col.call(3), drill, col.call(0), "" if bit == 3 else '<path d="M55 118l5 %d 5-%dz" fill="%s"/>' % [26 if bit == 2 else 18, 26 if bit == 2 else 18, "#ffe36b" if bit == 1 else "#4a3640"], col.call(1), col.call(2)]
 	var ship := svg(body, 120, 170, Vector2(112, 158))
 	area.add_child(at(ship, 112, 9, 112, 158))
 	for i in 4:
@@ -676,7 +696,11 @@ func _piece(q: Dictionary, k: int) -> Control:
 	if not own:
 		ic.modulate.a = 0.4
 	var state := "In use" if used else ("New" if sim.fresh.has(sel * 8 + k) else ("" if own else "To find"))
-	add(inner, [center(ic), lbl(z[0], 13, INK if own else SOFT, 500, HORIZONTAL_ALIGNMENT_CENTER, true), lbl(state, 13, c if own else SOFT, 600 if own else 400, HORIZONTAL_ALIGNMENT_CENTER)])
+	add(inner, [center(ic), lbl(z[0], 13, INK if own else SOFT, 500, HORIZONTAL_ALIGNMENT_CENTER, true)])
+	var of := _set_of(sel, k)
+	if of >= 0:
+		inner.add_child(lbl(Data.SETS[of].n + " set", 12, Color(Data.SETS[of].c, 1.0 if own else 0.6), 500, HORIZONTAL_ALIGNMENT_CENTER))
+	inner.add_child(lbl(state, 13, c if own else SOFT, 600 if own else 400, HORIZONTAL_ALIGNMENT_CENTER))
 	var border: Color = c if used else (Color("56434f") if not own and view_k == k else Color(0, 0, 0, 0))
 	var b := button(box(Color("1c1219").lerp(c, 0.16) if own else Color("251a22"), 12, border, 2), func():
 		view_k = k
@@ -691,6 +715,35 @@ func _piece(q: Dictionary, k: int) -> Control:
 	var bar := panel(box(Data.RAR[int(z[2])][1], 2))
 	b.add_child(at(bar, 8, 1, 48, 3))
 	return b
+
+## which set a piece belongs to, or -1
+static func _set_of(slot: int, k: int) -> int:
+	for n in Data.SETS.size():
+		if Data.SETS[n].at[slot] == k:
+			return n
+	return -1
+
+func _set_card(n: int) -> Control:
+	var d: Dictionary = Data.SETS[n]
+	var c := Color(d.c)
+	var worn := sim.set_worn(n)
+	var found := 0
+	var names: Array[String] = []
+	for i in 4:
+		if sim.has_piece(i, d.at[i]):
+			found += 1
+		names.append(data.slots[i].it[d.at[i]][0])
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", box(PANEL, 12, c if worn >= 2 else Color(0, 0, 0, 0), 2, Vector4(12, 8, 12, 8)))
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	var list := vbox(2)
+	var head := hbox()
+	add(head, [grow(lbl(d.n, 15, c, 600)), lbl("%d worn, %d of 4 found" % [worn, found], 13, INK if worn else SOFT)])
+	add(list, [head, lbl(", ".join(names), 13, SOFT, 400, 0, true),
+		lbl("2 pieces: " + d.two, 13, GREEN if worn >= 2 else INK, 600 if worn >= 2 else 400, 0, true),
+		lbl("4 pieces: " + d.four, 13, GREEN if worn >= 4 else INK, 600 if worn >= 4 else 400, 0, true)])
+	card.add_child(list)
+	return card
 
 func _upgrade() -> void:
 	var c := Meta.gcost(int(sim.gear.lv[sel]))

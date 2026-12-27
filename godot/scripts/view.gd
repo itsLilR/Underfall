@@ -283,8 +283,23 @@ func _ship_tex(step: int) -> Texture2D:
 			tips.append([_pts([x0 - 3.3, 16, x0 - 2.8, 31, x0 + 2.8, 31, x0 + 3.3, 16]), drill])
 			tips.append([_pts([x0 - 1.4, 18, x0, 26, x0 + 1.4, 18]), drill.darkened(0.55)])
 	else:
-		tips = [[_pts([-9.5, 8, -5, 22, 0, 30, 5, 22, 9.5, 8]), drill], [_pts([-8, 13, 0, 17, 8, 11, 8, 14, 0, 20, -7, 16]), drill.darkened(0.45)],
-			[_pts([-5, 21, 0, 23.5, 5, 19.5, 4, 22.5, 0, 26, -3.5, 24]), drill.darkened(0.45)]]
+		var bit := int(sim.gear.eq[0])
+		var half := 5.0 if bit == 2 else 6.5  # of the mount
+		var end := _bit_end()
+		var mark := Color("ffe36b") if bit == 1 else drill.darkened(0.55)  # the Magma bit glows
+		if bit == 5:  # Hive bit: a six-sided mount and two cells beside it
+			tips = [[_pts([-4.5, 8, 4.5, 8, 8, 12, 4.5, 16, -4.5, 16, -8, 12]), drill]]
+			for x0 in [-8.5, 8.5]:
+				tips.append([_pts([x0 - 1.8, 17, x0 + 1.8, 17, x0 + 1.8, 20.5, x0 - 1.8, 20.5]), drill])
+		else:
+			tips = [[_pts([-half, 8, half, 8, half, 16, -half, 16]), drill]]
+		if bit == 4:  # Shell bit: a mortar port on each side
+			for x0 in [-9.0, 9.0]:
+				tips.append([_pts([x0 - 3, 9, x0 + 3, 9, x0 + 3, 17, x0 - 3, 17]), drill])
+				tips.append([_pts([x0 - 1.4, 12.5, x0 + 1.4, 12.5, x0 + 1.4, 17, x0 - 1.4, 17]), Color("24141f")])
+		tips.append([_pts([-2.6, 11.8, 2.6, 11.8, 2.6, 14.4, -2.6, 14.4]), mark])
+		tips.append([_pts([1.2 - half, 16, 0, end + 1.0, half - 1.2, 16]), drill])
+		tips.append([_pts([-2.2, 18, 0, end - 6.0, 2.2, 18]), mark])
 	for i in tips.size():
 		shapes.insert(4 + i, tips[i])  # over the fins, under the collar
 	const PN := 48
@@ -400,7 +415,7 @@ func _things(ci: CanvasItem) -> void:
 
 func _from(o: float) -> Vector2:
 	var s: Dictionary = sim.ship
-	var d := Sim.TIP - 3 if o == 0 else Sim.TIP - 8
+	var d := _bit_end() * 1.12 - 1.5 if o == 0 else Sim.TIP - 8
 	var side := clampf(o, -1, 1) * 4
 	if sim.pc(0, 3) and o != 0:  # Twin bit: the sprite is drawn at 1.12 of its own units, tips 31 down
 		d = 31.0 * 1.12 - 1.5
@@ -454,6 +469,10 @@ func _ray(ci: CanvasItem, from_: Vector2, to: Vector2, wide: float, col: Color, 
 		var l1 := minf(FLARE, long)
 		for s in [-0.5, 0.5]:
 			ci.draw_polyline(PackedVector2Array([from_ + side * start * 2.0 * s, from_ + d * l1 + side * wide * s, to + side * wide * s]), Color(col, col.a * 0.5), 0.8, true)
+
+## how far down the bit reaches, in the pod's own units
+func _bit_end() -> float:
+	return 36.0 if int(sim.gear.eq[0]) == 2 else 31.0
 
 ## half the width of the end a beam comes out of
 func _mouth(o: float) -> float:

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.13.1"
-const NEWS := ["Gold now shows in much smaller numbers, with the same digging pace", "A bar on each weapon shows how much is saved up", "Gear is coloured by its set", "Boss hits show as a share of its health", "No more side walls left beside a boss"]
+const VER := "2.13.2"
+const NEWS := ["Gold is scaled right down: a level costs 1% more than the one before", "Your gold is scaled down to match", "Total gold awards use the smaller numbers"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

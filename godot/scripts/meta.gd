@@ -185,7 +185,7 @@ static func goal(k: String, t: int) -> float:
 		"m": return nice(500, t)
 		"rock": return nice(5000, t)
 		"gold": return nice(1000, t)
-		"ore": return nice(1e5, 2 * t)
+		"ore": return nice(2e3, t)
 		"fall": return nice(20, t)
 		"over", "slam", "card", "hours": return nice(10, t)
 		"crate": return 5.0 * pow(2, t)
@@ -233,7 +233,7 @@ static func progress(s: Sim, k: String) -> float:
 	var st: Dictionary = s.gear.st
 	match k:
 		"best": return maxf(float(s.gear.best), s.front)
-		"ore": return float(st.get("coin", 0))
+		"ore": return float(st.get("coin1", 0))
 		"set":
 			var n := 0
 			for i in 4:

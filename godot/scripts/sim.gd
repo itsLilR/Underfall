@@ -328,8 +328,8 @@ func price(i: int) -> float:
 	return Data.GUNS[i].cost * pow(1.34, guns[i] - 1)
 
 ## Gold is counted in full inside, so digging keeps its pace. What you see is in a coin
-## that grows with your weapon levels: a level's price goes up 7% on screen, not 34%.
-const SEEN_UP := 1.07
+## that grows with your weapon levels: a level's price goes up 1% on screen, not 34%.
+const SEEN_UP := 1.01
 
 func coin() -> float:
 	var sum := 0
@@ -462,7 +462,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	var hu: float = Data.LAYERS[posmod(floori(float(r) / Data.LAY), 5)][1]
 	carry += v
 	stat("ore", v)
-	stat("coin", seen(v))
+	stat("coin1", seen(v))
 	if loot.size() > 150:
 		ore += carry
 		carry = 0
@@ -2272,12 +2272,12 @@ func from_save(q: Dictionary) -> void:
 		gear.best0 = gear.best
 	if not q.has("gc"):  # saved before 2.10.0, when high gear levels cost far more
 		gear.parts = Meta.convert_bolts(gear.lv, float(gear.parts))
-	if q.has("st") and not gear.st.has("coin"):
+	if q.has("st") and not gear.st.has("coin1"):
 		var had := 0
 		while float(gear.st.get("ore", 0)) >= 1e5 * pow(100, had):
 			had += 1
 		had = maxi(had, int(gear.ach.get("ore", 0)))
-		gear.st.coin = Meta.goal("ore", had - 1) if had else float(gear.st.get("ore", 0))
+		gear.st.coin1 = Meta.goal("ore", had - 1) if had else float(gear.st.get("ore", 0))
 	var was = q.get("dive")
 	if was is Dictionary and was.get("g", []).size() == 4:
 		seed_ = int(was.seed)

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.15"
-const NEWS := ["Removed the small bar from the gear pieces"]
+const VER := "2.16"
+const NEWS := ["Fixed text and buttons overlapping, especially on taller phones"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

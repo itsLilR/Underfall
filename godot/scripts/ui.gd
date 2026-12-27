@@ -226,6 +226,7 @@ func go(title: String, small := "", on_press: Callable = Callable(), enabled := 
 func setup(main: Node) -> void:
 	m = main
 	sim = main.sim
+	sim.top_gap = TOP * 300.0 / WD
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/ui.json"))
 	_warm.call_deferred()
 	size = Vector2(WD, HT)
@@ -569,7 +570,7 @@ func update_hud(delta: float) -> void:
 			c.pr.add_theme_color_override("font_color", INK if can else SOFT)
 	_dots()
 	if toast and toast_t > 0:  # it waits out a boss fight or a perk pick, then carries on
-		var busy: bool = (sim.boss_at > 0 and not sim.warping) or sim.picking
+		var busy: bool = (sim.boss_at > 0 and not sim.warping) or sim.picking or sim.banner > 0
 		toast.visible = not busy
 		if not busy:
 			toast_t -= delta
@@ -1726,13 +1727,13 @@ func show_away(h: Dictionary) -> void:
 	var d := floori(hours)
 	v.add_child(lbl("Your ship kept digging at %d m for %s%d min." % [sim.front, "%d h " % d if d else "", floori(fmod(hours, 1.0) * 60)], 15, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
 	v.add_child(center(svg(data.away, 120, 120, Vector2(120, 120))))
-	var dl := hbox()
+	var dl := hbox(10)
 	var cols := [["+" + Data.fmt(sim.seen(h.ore)), "gold", GOLD], ["+" + Data.fmt(h.parts), "bolts", Color("8fdcc2")], ["+" + Data.fmt(h.xp), "XP", Color("8dea5a")]]
 	for c in cols:
 		if c[1] == "XP" and h.xp <= 0:
 			continue
 		var one := vbox()
-		add(one, [lbl(c[0], 24, c[2], 400, HORIZONTAL_ALIGNMENT_CENTER), lbl(c[1], 15, INK, 400, HORIZONTAL_ALIGNMENT_CENTER)])
+		add(one, [lbl(c[0], 24 if str(c[0]).length() < 8 else 18, c[2], 400, HORIZONTAL_ALIGNMENT_CENTER), lbl(c[1], 15, INK, 400, HORIZONTAL_ALIGNMENT_CENTER)])
 		dl.add_child(grow(one))
 	v.add_child(dl)
 	var cap := panel(box(Color("3a2933"), 4))

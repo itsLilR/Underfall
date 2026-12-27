@@ -630,7 +630,8 @@ func _capsule(ci: CanvasItem) -> void:
 func _words(ci: CanvasItem) -> void:
 	_boss_words(ci)
 	if sim.cap != null and not sim.warping:
-		var under: Vector2 = sim.cap_at() + Vector2(-150.0, sim.cam + 31.0)
+		var mark: Vector2 = sim.cap_at()
+		var under := Vector2(clampf(mark.x, 40.0, 260.0) - 150.0, mark.y + sim.cam + 31.0)  # its name stays on screen
 		ci.draw_string_outline(font, under, Data.POWERS[sim.cap.kind][0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
 		ci.draw_string(font, under, Data.POWERS[sim.cap.kind][0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
 	_floating(ci)
@@ -805,7 +806,7 @@ func _wreck(ci: CanvasItem, tex: Texture2D, mid: Vector2) -> void:
 
 ## the card for new ground: slides in below the fight and above the joystick, then fades
 func _title_card(ci: CanvasItem) -> void:
-	if sim.title_t <= 0 or sim.boss_at or sim.picking:
+	if sim.title_t <= 0 or sim.boss_at or sim.picking or sim.cap != null:
 		return
 	var k := minf(1.0, (Sim.TITLE - sim.title_t) / 16.0)
 	var a := k * minf(1.0, sim.title_t / 30.0)
@@ -826,7 +827,7 @@ func _boss_bar(ci: CanvasItem) -> void:
 	var r0: int = sim.boss_at
 	if r0 == 0 or sim.warping:
 		return
-	var y: float = sim.cam + 83 + mini(sim.timers().size(), 1) * 10.0  # under the power-up bars
+	var y: float = sim.cam + sim.top_gap + 83 + mini(sim.timers().size(), 1) * 10.0  # under the power-up bars
 	var line := Vector2(30, y + 13)
 	var who: String = Data.BOSSES[Sim.beast(r0)].name
 	_label(ci, line, who, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ffd6f1"))
@@ -859,25 +860,51 @@ func _floating(ci: CanvasItem) -> void:
 	var fight: bool = sim.boss_at > 0 and not sim.warping
 	_title_card(ci)
 	_boss_bar(ci)
+	var taken: Array[Rect2] = []
+	if fight and not sim.boss_lost:  # the hint under the creature
+		var mid: Vector2 = sim.boss_spot()
+		taken.append(Rect2(clampf(mid.x, 75.0, 225.0) - 75.0, mid.y + 54, 150, 14))
+	if sim.cap != null and not sim.warping:
+		var c: Vector2 = sim.cap_at() + Vector2(0, sim.cam)
+		taken.append(Rect2(clampf(c.x, 40.0, 260.0) - 34, c.y - 20, 68, 55))
 	for t in sim.hits:  # damage numbers off the creature: they pop, then fade
 		# your laser's numbers lead; the others stay small
 		var size := 22 if t.big else (18 if t.weak else (15 if t.k == 0 else 11))
 		var a: float = minf(1, t.l / 14.0)
-		var at := Vector2(t.x - 150, t.y)
+		var wide: float = font.get_string_size(t.s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var box := Rect2(t.x - wide / 2.0, t.y - size * 0.8, wide, size)
+		for step in [0, -1, 1, -2, 2, -3, 3, -4, 4]:
+			var tried := Rect2(box.position + Vector2(0, step * 15), box.size)
+			if not taken.any(func(r): return r.intersects(tried)):
+				box = tried
+				break
+		taken.append(box)
+		var at := Vector2(t.x - 150, box.position.y + size * 0.8)
 		ci.draw_string_outline(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, 4, Color(0.08, 0.05, 0.08, a * 0.85))
 		ci.draw_string(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, Color(t.c, a))
-	for t in ([] if fight or sim.picking else sim.txt):
+	var banner_y: float = sim.cam + sim.top_gap + (360 if fight or sim.boom != null else 200)
+	var floating: Array = [] if fight or sim.picking else sim.txt.duplicate()
+	floating.sort_custom(func(a, b): return a.y < b.y)
+	var last := -1.0e9
+	for t in floating:
 		var size := 18 if t.big else 13
 		var col: Color = t.c
 		col.a = minf(1, t.l / 14.0)
-		var at := Vector2(t.x - 150, t.y)
+		var y := maxf(t.y, last + 20.0)
+		if sim.banner > 0 and y > banner_y - 32.0 and y < banner_y + 46.0:
+			y = banner_y + 46.0
+		last = y
+		var at := Vector2(t.x - 150, y)
 		ci.draw_string_outline(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, 4, Color(0.08, 0.05, 0.08, col.a * 0.75))
 		ci.draw_string(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, col)
 	# only a power-up's name shows over a fight, and nothing while a perk is being picked
 	if sim.banner > 0 and not sim.picking and (not fight or Data.POWERS.any(func(p): return p[0] == sim.banner_text)):
 		var a := minf(1, sim.banner / 50.0)
-		var at := Vector2(0, sim.cam + (360 if fight or sim.boom != null else 160))  # clear of the boss bar and the kaboom
-		ci.draw_string_outline(font, at, sim.banner_text, HORIZONTAL_ALIGNMENT_CENTER, 300, 32, 8, Color(0.08, 0.05, 0.08, a * 0.7))
-		ci.draw_string(font, at, sim.banner_text, HORIZONTAL_ALIGNMENT_CENTER, 300, 32, Color(1, 1, 1, a))
+		var at := Vector2(0, banner_y)  # clear of the boss bar and the kaboom
+		var big := 32
+		while big > 18 and font.get_string_size(sim.banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > W - 24:
+			big -= 2
+		ci.draw_string_outline(font, at, sim.banner_text, HORIZONTAL_ALIGNMENT_CENTER, 300, big, 8, Color(0.08, 0.05, 0.08, a * 0.7))
+		ci.draw_string(font, at, sim.banner_text, HORIZONTAL_ALIGNMENT_CENTER, 300, big, Color(1, 1, 1, a))
 		if sim.note != "" and sim.banner_text != "Overdrive":
 			ci.draw_string(font, at + Vector2(0, 24), sim.note, HORIZONTAL_ALIGNMENT_CENTER, 300, 16, Color(1, 0.82, 0.54, a))

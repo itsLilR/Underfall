@@ -78,6 +78,7 @@ var stream_on := false    # one of the steady beams is stopping on it
 var lost_t := 999         # ticks since the boss beat you; high for a save that was already lost
 var boom = null           # a boss blowing apart: what, where and for how long
 var boss_weak := false   # your aim is running through its glowing patch
+var top_gap := 0.0       # how much lower the top bar sits on a taller screen
 var hurt_weak := 0.0     # how much of the laser's damage not yet shown went through it
 var stream_weak := false
 var tap_weak := 0
@@ -783,11 +784,11 @@ func _hit_text(amount: float, col: Color, big := false, kind := -1) -> void:
 	var share := amount / boss_max(boss_at) * 100.0 if boss_at else 0.0
 	if quiet or share < 0.05:
 		return
-	var off: Vector2 = Vector2(0, 46) if big else HIT_AT[hit_n % HIT_AT.size()]
+	var off: Vector2 = Vector2(0, -40) if big else HIT_AT[hit_n % HIT_AT.size()]
 	hit_n += 1
 	var at := boss_spot() + off
 	if at.x < 28 or at.x > 272:  # by a wall: below the creature instead
-		at = Vector2(boss_spot().x - signf(off.x) * 24, at.y + 24)
+		at = Vector2(boss_spot().x - signf(off.x) * 24, at.y - 24)
 	var hot := frenzy > 0 and not big  # Frenzy turns them red
 	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 30, "s": ("%d%%" % roundi(share)) if share >= 9.95 else ("%.1f%%" % share), "c": Color("ff4a3a") if hot else col, "big": big, "hot": hot, "k": kind, "weak": false})
 
@@ -1010,7 +1011,7 @@ func _drop() -> void:
 	var kinds := [0, 1, 2]
 	if boss_at and boss_limit() > 0:  # the clock only runs once there is a best time
 		kinds.append(3)
-	cap = {"kind": kinds[int(r_() * kinds.size())], "t": 0.0, "x": 60.0 + r_() * 180.0}
+	cap = {"kind": kinds[int(r_() * kinds.size())], "t": 0.0, "x": (48.0 if r_() < 0.5 else 252.0) if boss_at else 60.0 + r_() * 180.0}
 	_play(pit(14), 0.35, 0.07, "sine")
 
 func use_cap() -> void:
@@ -1878,11 +1879,11 @@ func step() -> void:
 		over -= 1
 	if banner > 0:
 		banner -= 1
-	if title_t > 0 and boss_at == 0:  # held back while a fight is on
+	if title_t > 0 and boss_at == 0 and cap == null:  # held back for a fight or a falling capsule
 		title_t -= 1
 	if ship.kick > 0:
 		ship.kick -= 1
-	var ty := front * CS - 96 + sin(tick * 0.04) * 4
+	var ty := front * CS - (64.0 - top_gap if boss_at and not warping else 96.0) + sin(tick * 0.04) * 4
 	var u: float = (want - ship.x) * 0.045
 	var w: float = (ty - ship.y) * 0.04
 	if go(u, w) and tick % 4 == 0 and Vector2(want - ship.x, ty - ship.y).length() > 14:
@@ -2249,7 +2250,7 @@ func _effects() -> void:
 	rings = keep.slice(-16) if keep.size() > 16 else keep
 	keep = []
 	for t in txt:
-		t.y = maxf(cam + (112 if timers().size() else 98), t.y - 0.55)
+		t.y = maxf(cam + top_gap + (112 if timers().size() else 98), t.y - 0.55)
 		t.l -= 1
 		if t.l > 0:
 			keep.append(t)

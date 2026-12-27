@@ -420,6 +420,7 @@ func restart() -> void:
 
 # ---- loop ----
 func _process(delta: float) -> void:
+	sfx.boss(sim.boss_at > 0 and not sim.warping)
 	if open == 11:
 		_warp(delta)
 		return

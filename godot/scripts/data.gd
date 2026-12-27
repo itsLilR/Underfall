@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.18"
-const NEWS := ["A Records page on Awards", "Soft background music, off until you switch it on"]
+const VER := "2.19"
+const NEWS := ["New music: a mining tune while you dig, and a faster one for bosses"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

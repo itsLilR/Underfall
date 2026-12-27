@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.11.8"
-const NEWS := ["Break a boss and it goes kaboom", "Lose a fight and the boss blows your drill apart", "Twin bit: thicker ends, and the lasers start at the same width"]
+const VER := "2.11.9"
+const NEWS := ["Twin bit redrawn to match the Gear page"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

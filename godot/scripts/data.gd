@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.10.0"
-const NEWS := ["Five new bosses, each moving its own way", "A boss log on the Awards page", "Two new skills: Boss clock and Long power-ups", "Twin bit: two drill tips, more beams", "Gear costs far less past level 30", "Your laser follows the boss on auto"]
+const VER := "2.10.1"
+const NEWS := ["Rock is back to how tough it was before 2.10.0"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

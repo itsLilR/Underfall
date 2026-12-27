@@ -268,7 +268,7 @@ func mult(r: int) -> float:
 	return 0.7 * pow(1.0085, maxi(0, r - int(gear.push)))
 
 func tough(r: int) -> float:
-	return HP * pow(1.012, maxi(0, r - int(gear.push)))
+	return HP * pow(1.011, maxi(0, r - int(gear.push)))
 
 func raw(i: int) -> float:
 	return Data.GUNS[i].b * pow(1.26, guns[i] - 1) * pow(2.0, int(guns[i] / 10)) * deep_x()

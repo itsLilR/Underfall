@@ -858,8 +858,6 @@ func _piece(q: Dictionary, k: int) -> Control:
 		show_gear(), inner, Vector4(2, 6, 2, 6))
 	b.custom_minimum_size.y = 84
 	b.clip_contents = true
-	var bar := panel(box(Data.RAR[int(z[2])][1], 2))
-	b.add_child(at(bar, 10, 2, 22, 3))
 	return b
 
 ## which set a piece belongs to, or -1

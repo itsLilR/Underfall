@@ -278,10 +278,10 @@ func _ship_tex(step: int) -> Texture2D:
 	if int(sim.gear.eq[0]) == 3:
 		tips = []  # nothing between the two bits: the sky shows through
 		for x0 in [-TWIN_X, TWIN_X]:  # as the gear page draws it: a square mount each, then a long narrow point
-			tips.append([_pts([x0 - 4.4, 8, x0 + 4.4, 8, x0 + 4.4, 17.5, x0 - 4.4, 17.5]), drill])
-			tips.append([_pts([x0 - 1.8, 12.5, x0 + 1.8, 12.5, x0 + 1.8, 15.5, x0 - 1.8, 15.5]), drill.darkened(0.55)])
-			tips.append([_pts([x0 - 3.3, 17.5, x0 - 2.8, 36, x0 + 2.8, 36, x0 + 3.3, 17.5]), drill])
-			tips.append([_pts([x0 - 1.4, 20, x0, 30, x0 + 1.4, 20]), drill.darkened(0.55)])
+			tips.append([_pts([x0 - 4.4, 8, x0 + 4.4, 8, x0 + 4.4, 16, x0 - 4.4, 16]), drill])
+			tips.append([_pts([x0 - 1.8, 11.8, x0 + 1.8, 11.8, x0 + 1.8, 14.4, x0 - 1.8, 14.4]), drill.darkened(0.55)])
+			tips.append([_pts([x0 - 3.3, 16, x0 - 2.8, 31, x0 + 2.8, 31, x0 + 3.3, 16]), drill])
+			tips.append([_pts([x0 - 1.4, 18, x0, 26, x0 + 1.4, 18]), drill.darkened(0.55)])
 	else:
 		tips = [[_pts([-9.5, 8, -5, 22, 0, 30, 5, 22, 9.5, 8]), drill], [_pts([-8, 13, 0, 17, 8, 11, 8, 14, 0, 20, -7, 16]), drill.darkened(0.45)],
 			[_pts([-5, 21, 0, 23.5, 5, 19.5, 4, 22.5, 0, 26, -3.5, 24]), drill.darkened(0.45)]]
@@ -306,7 +306,7 @@ func _ship_tex(step: int) -> Texture2D:
 		for x in range(1, PN - 1):
 			if int(sim.gear.eq[0]) == 3:  # outlines from both sides would fill the gap with black
 				var local := (Vector2(x + 0.5, y + 0.5) - Vector2(PN, PN) / 2.0).rotated(-a) / 0.56
-				if local.y > 11.0 and local.y < 36.0 and absf(local.x) < TWIN_X - 1.5:
+				if local.y > 11.0 and local.y < 31.0 and absf(local.x) < TWIN_X - 1.5:
 					continue
 			if src.get_pixel(x, y).a == 0 and (src.get_pixel(x - 1, y).a > 0 or src.get_pixel(x + 1, y).a > 0 or src.get_pixel(x, y - 1).a > 0 or src.get_pixel(x, y + 1).a > 0):
 				img.set_pixel(x, y, Color8(26, 13, 24))
@@ -403,7 +403,7 @@ func _from(o: float) -> Vector2:
 	var d := Sim.TIP - 3 if o == 0 else Sim.TIP - 8
 	var side := clampf(o, -1, 1) * 4
 	if sim.pc(0, 3) and o != 0:  # Twin bit: the sprite is drawn at 1.12 of its own units, tips 31 down
-		d = 36.0 * 1.12 - 1.5
+		d = 31.0 * 1.12 - 1.5
 		side = signf(o) * TWIN_X * 1.12
 	return Vector2(s.x + s.ax * d - s.ay * side, s.y + s.ay * d + s.ax * side)
 

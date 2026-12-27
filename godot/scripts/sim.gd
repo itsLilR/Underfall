@@ -26,6 +26,7 @@ const FRENZY_X := 2.5     # all damage during Frenzy
 const DIE_HIT := 34       # ticks from losing to the boss's strike landing
 const DIE_SHOW := 115     # and to the screen that says so
 const BOOM_T := 90        # how long a broken boss takes to blow apart
+const OVER_CELL := 60     # ticks a blue cell adds to a running overdrive: one second
 const WEAK := 1.5          # laser damage while your aim runs through the glowing patch
 const WEAK_REACH := 90.0   # how far past the first block it stops on the aim still counts
 const BANG_BOSS := 0.45   # share of a boss's health Big bang takes, on any difficulty
@@ -109,7 +110,7 @@ const FAST := 500  # metres a minute: no boost above this, and a new dive is war
 const MASTERY := [5, 15, 30]  # beats of one boss that each pay a skill point
 const SLOW := 20  # metres a minute: full boost
 const MARKS := 19  # a depth mark every 10 s, so the speed is averaged over 3 minutes
-const PERCH := [Vector2(-30, -2), Vector2(30, -2), Vector2(-46, -18), Vector2(46, -18), Vector2(-22, -27), Vector2(22, -27), Vector2(-50, 8), Vector2(50, 8), Vector2(-10, -40), Vector2(10, -40)]
+const PERCH := [Vector2(-31, 0), Vector2(31, 0), Vector2(-48, -10), Vector2(48, -10), Vector2(-31, 19), Vector2(31, 19), Vector2(-48, 9), Vector2(48, 9), Vector2(-66, -1), Vector2(66, -1)]
 
 class Row:
 	var t := PackedByteArray()  # 0 air, 1 rock, 2 gold, 3 explosive, 4 energy, 5 crate
@@ -152,7 +153,8 @@ var ore := 0.0
 var front := 0
 var charge := 0
 var over := 0
-var over_full := 1  # how long this overdrive started with, for its bar
+var over_full := 1  # the length its bar counts down from
+var over_room := 0  # ticks that blue cells can still add to it
 var fast := 0
 var earned := 0.0  # boost this dive has earned by slowing down; never drops
 var warping := false
@@ -436,11 +438,18 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	if t == 5:
 		cr = maxi(cr, r)
 		gifts.append({"x": x, "y": y, "l": 0})
-	if t == 4 and not over:
+	if t == 4 and over and over_room > 0:
+		var more := mini(OVER_CELL, over_room)
+		over_room -= more
+		over += more
+		over_full = maxi(over_full, over)  # never over full, so the bar always moves
+		_play(880, 0.07, 0.05, "triangle", 1320)
+	elif t == 4 and not over:
 		charge += 1
 		if charge >= cells_needed():
 			over = 420 + (n("over") + pc(2, 3)) * 180 + sk("s5") * 60
 			over_full = over
+			over_room = over  # so it can at most double
 			charge = 0
 			banner = 90
 			banner_text = "Overdrive"
@@ -1738,7 +1747,7 @@ func perch(i: int) -> Vector2:
 	if swarm and k >= 0:  # the swarm's own drones circle outside the usual ones, flying out as they arrive
 		var out := minf(1.0, (lasting(SWARM) - swarm) / 24.0)
 		var a := tick * 0.045 + k * TAU / 4
-		return Vector2(clampf(ship.x + cos(a) * 72 * out, 12, 288), ship.y - 4 + sin(a) * 40 * out)
+		return Vector2(clampf(ship.x + cos(a) * 82 * out, 12, 288), ship.y + 12 + sin(a) * 24 * out)
 	var d: Vector2 = PERCH[i % PERCH.size()]
 	return Vector2(clampf(ship.x + d.x, 8, 292), ship.y + d.y + sin(tick * 0.07 + i * 1.9) * 2)
 

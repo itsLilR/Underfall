@@ -79,7 +79,6 @@ var lost_t := 999         # ticks since the boss beat you; high for a save that 
 var boom = null           # a boss blowing apart: what, where and for how long
 var boss_weak := false   # your aim is running through its glowing patch
 var top_gap := 0.0       # how much lower the top bar sits on a taller screen
-var hurt_weak := 0.0     # how much of the laser's damage not yet shown went through it
 var stream_weak := false
 var tap_weak := 0
 var tap_on := 0           # ticks a tapped beam that struck it is still showing
@@ -109,7 +108,7 @@ const UPT := 94.0
 const PICK := 2500.0
 const QUICK := 750.0
 const BOOST := 25.0
-const PUSH := 150  # a dive that reaches full boost moves the hard rock this many metres down
+const PUSH := 500  # a dive that reaches full boost moves the hard rock this many metres down
 const FAST := 500  # metres a minute: no boost above this, and a new dive is warped past it
 const MASTERY := [5, 15, 30]  # beats of one boss that each pay a skill point
 const SLOW := 20  # metres a minute: full boost
@@ -333,6 +332,7 @@ func price(i: int) -> float:
 ## Gold is counted in full inside, so digging keeps its pace. What you see is in a coin
 ## that grows with your weapon levels: a level's price goes up 1% on screen, not 34%.
 const SEEN_UP := 1.01
+const SHOWN := 2.0  # and every amount of gold on screen is this many times that coin
 
 func coin() -> float:
 	var sum := 0
@@ -344,7 +344,7 @@ func coin() -> float:
 	return pow(1.34 / SEEN_UP, maxf(sum / 4.0, top - 6.0) - 1.0)
 
 func seen(v: float) -> float:
-	return v / coin()
+	return v / coin() * SHOWN
 
 func need() -> float:
 	return 650.0 * pow(1.07, lvl - 1)
@@ -465,7 +465,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	var hu: float = Data.LAYERS[posmod(floori(float(r) / Data.LAY), 5)][1]
 	carry += v
 	stat("ore", v)
-	stat("coin1", seen(v))
+	stat("coin2", seen(v))
 	if loot.size() > 150:
 		ore += carry
 		carry = 0
@@ -718,7 +718,6 @@ func _boss_tick() -> void:
 		boss_cap = false
 		boss_stray = 0.0
 		hurt.fill(0)
-		hurt_weak = 0.0
 		fight_s = 0.0
 		# what the next warp hands back if this is the deepest boss the dive meets
 		if r0 > int(gear.boss.get("r0", 0)):
@@ -738,10 +737,7 @@ func _boss_tick() -> void:
 	tap_weak = maxi(0, tap_weak - 1)
 	var full := boss_max(boss_at)
 	if boss_hot:
-		var before := hurt[0]
 		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0 * (1.0 if boss_aimed else SWEEP_SHARE) * (weak_x() if boss_weak else 1.0), 0)
-		if boss_weak:
-			hurt_weak += hurt[0] - before
 	var every := zap_every()
 	if tick % every == 0:
 		var mid := boss_spot()
@@ -790,7 +786,7 @@ func _hit_text(amount: float, col: Color, big := false, kind := -1) -> void:
 	if at.x < 28 or at.x > 272:  # by a wall: below the creature instead
 		at = Vector2(boss_spot().x - signf(off.x) * 24, at.y - 24)
 	var hot := frenzy > 0 and not big  # Frenzy turns them red
-	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 30, "s": ("%d%%" % roundi(share)) if share >= 9.95 else ("%.1f%%" % share), "c": Color("ff4a3a") if hot else col, "big": big, "hot": hot, "k": kind, "weak": false})
+	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 30, "s": ("%d%%" % roundi(share)) if share >= 9.95 else ("%.1f%%" % share), "c": Color("ff4a3a") if hot else col, "big": big, "hot": hot, "k": kind})
 
 ## hits are grouped into short bursts, so fast lasers do not flood the screen
 func _show_hits() -> void:
@@ -798,15 +794,8 @@ func _show_hits() -> void:
 		# the laser shows one number at a time, so an old one is never read against the new
 		if k == 0 and boss_at and hurt[0] >= boss_max(boss_at) * 0.0005:
 			hits = hits.filter(func(h): return h.k != 0)
-		var before := hit_n
 		_hit_text(hurt[k], Color(HIT_COL[k]), false, k)
-		# "Weak!" only when most of what it adds up went through the glowing patch
-		if k == 0 and hit_n > before and hurt_weak > hurt[0] * 0.6:
-			hits[-1].s = "Weak! " + hits[-1].s
-			hits[-1].c = Color("fff27a")
-			hits[-1].weak = true
 		hurt[k] = 0.0
-	hurt_weak = 0.0
 
 ## a blast or a falling chunk that reaches it: capped, or a collapse would end the fight at once
 func _boss_stray(kind: int) -> void:
@@ -1819,7 +1808,6 @@ func _reset_dive() -> void:
 	txt = []
 	hits = []
 	hurt.fill(0)
-	hurt_weak = 0.0
 	spark = []
 	orbs = []
 	gifts = []
@@ -2328,7 +2316,9 @@ func from_save(q: Dictionary) -> void:
 		while float(gear.st.get("ore", 0)) >= 1e5 * pow(100, had):
 			had += 1
 		had = maxi(had, int(gear.ach.get("ore", 0)))
-		gear.st.coin1 = Meta.goal("ore", had - 1) if had else float(gear.st.get("ore", 0))
+		gear.st.coin1 = Meta.goal("ore", had - 1) / 2.0 if had else float(gear.st.get("ore", 0))
+	if q.has("st") and not gear.st.has("coin2"):  # gold on screen doubled in 2.17: so does the total
+		gear.st.coin2 = float(gear.st.get("coin1", 0)) * SHOWN
 	var was = q.get("dive")
 	if was is Dictionary and was.get("g", []).size() == 4:
 		seed_ = int(was.seed)

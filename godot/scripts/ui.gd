@@ -1477,7 +1477,7 @@ func _damage_rows(v: Control, small: bool) -> void:
 		var share: float = r[1] / total
 		var pc := lbl("<1%" if share < 0.01 else "%d%%" % roundi(share * 100), 14 if small else 15, INK, 600, HORIZONTAL_ALIGNMENT_RIGHT)
 		pc.custom_minimum_size.x = 46
-		add(line, [grow(lbl(DSRC[r[0]][0], 14 if small else 15, INK, 600)), lbl(Data.fmt(r[1]), 14, SOFT), pc])
+		add(line, [grow(lbl(DSRC[r[0]][0], 14 if small else 15, INK, 600)), pc])
 		var track := panel(box(Color("3a2933"), 4))
 		var h := 5.0 if small else 7.0
 		track.custom_minimum_size.y = h

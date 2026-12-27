@@ -182,7 +182,7 @@ func collect() -> void:
 	sim.xp += haul.xp
 	sim.xp_t = 8
 	sim.stat("ore", haul.ore)
-	sim.stat("coin1", sim.seen(haul.ore))
+	sim.stat("coin2", sim.seen(haul.ore))
 	sim.stat("hours", haul.h)
 	for i in 24:
 		var a := i / 24.0 * TAU

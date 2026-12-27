@@ -869,7 +869,7 @@ func _floating(ci: CanvasItem) -> void:
 		taken.append(Rect2(clampf(c.x, 40.0, 260.0) - 34, c.y - 20, 68, 55))
 	for t in sim.hits:  # damage numbers off the creature: they pop, then fade
 		# your laser's numbers lead; the others stay small
-		var size := 22 if t.big else (18 if t.weak else (15 if t.k == 0 else 11))
+		var size := 22 if t.big else (15 if t.k == 0 else 11)
 		var a: float = minf(1, t.l / 14.0)
 		var wide: float = font.get_string_size(t.s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		var box := Rect2(t.x - wide / 2.0, t.y - size * 0.8, wide, size)

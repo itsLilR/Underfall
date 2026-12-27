@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.13.0"
-const NEWS := ["Gear sets: wear 2 or 4 matching pieces for a bonus", "4 new gear pieces, one for each slot", "Every drill bit has a new look", "The Gear page lists all five sets"]
+const VER := "2.13.1"
+const NEWS := ["Gold now shows in much smaller numbers, with the same digging pace", "A bar on each weapon shows how much is saved up", "Gear is coloured by its set", "Boss hits show as a share of its health", "No more side walls left beside a boss"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -193,13 +193,17 @@ const SETS := [
 	{"n": "Inferno", "c": "ff7a5a", "at": [1, 4, 1, 1], "two": "Mortar and explosions do 20% more damage", "four": "Every mortar shell bursts twice"},
 	{"n": "Tempest", "c": "8fb0ff", "at": [3, 1, 2, 3], "two": "Lightning does 20% more damage", "four": "Lightning strikes 30% more often"},
 	{"n": "Prospector", "c": "ffd35c", "at": [2, 3, 3, 2], "two": "15% more gold", "four": "Overdrive gives gold ×3 instead of ×2"},
-	{"n": "Hunter", "c": "ff8fb0", "at": [4, 2, 5, 4], "two": "15% more damage to bosses", "four": "3 s more on the boss clock"},
+	{"n": "Hunter", "c": "c99bff", "at": [4, 2, 5, 4], "two": "15% more damage to bosses", "four": "3 s more on the boss clock"},
 	{"n": "Swarm", "c": "c8f07a", "at": [5, 5, 4, 5], "two": "One extra drone", "four": "Drones do 50% more damage"},
 ]
-const SLOT_COLOURS := [
-	["c4bbaa", "ff7a5a", "9fc7ff", "ffd35c", "ff8fb0", "d7e04a"], ["e0784e", "7d9cf0", "f0a04b", "8fc46a", "ff6b6b", "a6d34f"],
-	["ffb84d", "8ff5ff", "c9a2ff", "9be8a0", "c8f07a", "ff7a9a"], ["c4bbaa", "ff9a7a", "ffd35c", "b98aff", "7fe0c8", "8fe3a0"],
-]
+const PLAIN := "c4bbaa"  # the four starter pieces belong to no set
+
+## a piece is coloured by its set, on the gear page and on the drill
+static func piece_colour(slot: int, k: int) -> String:
+	for s in SETS:
+		if s.at[slot] == k:
+			return s.c
+	return PLAIN
 
 static func fmt(n: float) -> String:
 	if not n >= 1e4:

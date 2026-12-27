@@ -327,6 +327,22 @@ func pw(i: int) -> float:
 func price(i: int) -> float:
 	return Data.GUNS[i].cost * pow(1.34, guns[i] - 1)
 
+## Gold is counted in full inside, so digging keeps its pace. What you see is in a coin
+## that grows with your weapon levels: a level's price goes up 7% on screen, not 34%.
+const SEEN_UP := 1.07
+
+func coin() -> float:
+	var sum := 0
+	var top := 0
+	for g in guns:
+		sum += g
+		top = maxi(top, g)
+	# one weapon far ahead of the rest must not blow its price up again
+	return pow(1.34 / SEEN_UP, maxf(sum / 4.0, top - 6.0) - 1.0)
+
+func seen(v: float) -> float:
+	return v / coin()
+
 func need() -> float:
 	return 650.0 * pow(1.07, lvl - 1)
 
@@ -393,7 +409,7 @@ func row(r: int) -> Row:
 		q.h[c] = 16 * tf
 	var r0 := r - posmod(r, BOSS_EVERY)
 	if not warping and r0 >= BOSS_EVERY and r - r0 < BOSS_OPEN and r0 > boss_done:
-		for c in range(2, C - 2):  # an open pocket for the creature
+		for c in C:  # an open pocket for the creature, wall to wall
 			q.t[c] = 0
 			q.h[c] = 0
 	q.m = q.h.duplicate()
@@ -446,6 +462,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	var hu: float = Data.LAYERS[posmod(floori(float(r) / Data.LAY), 5)][1]
 	carry += v
 	stat("ore", v)
+	stat("coin", seen(v))
 	if loot.size() > 150:
 		ore += carry
 		carry = 0
@@ -661,10 +678,10 @@ func _exposed(r0: int) -> bool:
 				return true
 	return false
 
-## everything left above the creature's pocket breaks at once, so the fight starts straight away
+## everything left above and beside the creature breaks at once, so the fight starts straight away
 func _open_up(r0: int) -> void:
 	var broke := false
-	for r in range(maxi(0, maxi(cut_r, front - 26)), r0):
+	for r in range(maxi(0, maxi(cut_r, front - 40)), r0 + BOSS_OPEN):
 		var q := row(r)
 		for c in C:
 			if q.t[c] == 0 or q.t[c] == 6:
@@ -687,6 +704,7 @@ func _boss_tick() -> void:
 		var r0 := (front + 2) / BOSS_EVERY * BOSS_EVERY
 		if r0 < BOSS_EVERY or r0 <= boss_done or front < r0 - 2:
 			return
+		_open_up(r0)  # a collapse can carry the depth straight here, past the check above
 		boss_at = r0
 		boss_hp = boss_max(r0)
 		boss_t = 0
@@ -756,7 +774,8 @@ func _boss_hurt(amount: float, kind: int) -> void:
 const HIT_AT := [Vector2(-70, -2), Vector2(70, -2), Vector2(-42, 36), Vector2(42, 36), Vector2(-74, 22), Vector2(74, 22), Vector2(0, 44)]
 
 func _hit_text(amount: float, col: Color, big := false) -> void:
-	if quiet or amount < 0.5:
+	var share := amount / boss_max(boss_at) * 100.0 if boss_at else 0.0
+	if quiet or share < 0.05:
 		return
 	var off: Vector2 = Vector2(0, 46) if big else HIT_AT[hit_n % HIT_AT.size()]
 	hit_n += 1
@@ -764,7 +783,7 @@ func _hit_text(amount: float, col: Color, big := false) -> void:
 	if at.x < 28 or at.x > 272:  # by a wall: below the creature instead
 		at = Vector2(boss_spot().x - signf(off.x) * 24, at.y + 24)
 	var hot := frenzy > 0 and not big  # Frenzy turns them red
-	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 30, "s": Data.fmt(amount), "c": Color("ff4a3a") if hot else col, "big": big, "hot": hot})
+	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 30, "s": ("%d%%" % roundi(share)) if share >= 9.95 else ("%.1f%%" % share), "c": Color("ff4a3a") if hot else col, "big": big, "hot": hot})
 
 ## hits are grouped into short bursts, so fast lasers do not flood the screen
 func _show_hits() -> void:
@@ -1828,7 +1847,7 @@ func step() -> void:
 
 	if tick % 22 == 0 and gt.v:
 		if txt.size() < 5:
-			txt.append({"x": gt.x, "y": gt.y, "l": 46, "s": "+" + Data.fmt(gt.v), "c": Color("ffe08a"), "big": false})
+			txt.append({"x": gt.x, "y": gt.y, "l": 46, "s": "+" + Data.fmt(maxf(1.0, seen(gt.v))), "c": Color("ffe08a"), "big": false})
 		gt.v = 0.0
 	# loose scraps crumble so a few crumbs never hold up the dive
 	if tick % 6 == 0:
@@ -1880,7 +1899,7 @@ func step() -> void:
 			if fall.n > 9:
 				stat("fall")
 			if fall.n > 9:
-				txt.append({"x": clampf(fall.x / fall.n, 95, 205), "y": fall.y / fall.n, "l": 70, "s": "Collapse +" + Data.fmt(fall.v), "c": Color.WHITE, "big": true})
+				txt.append({"x": clampf(fall.x / fall.n, 95, 205), "y": fall.y / fall.n, "l": 70, "s": "Collapse +" + Data.fmt(maxf(1.0, seen(fall.v))), "c": Color.WHITE, "big": true})
 			fall = {"n": 0, "v": 0.0, "x": 0.0, "y": 0.0, "t": 0}
 	if not boss_lost:
 		_drones()
@@ -2253,6 +2272,12 @@ func from_save(q: Dictionary) -> void:
 		gear.best0 = gear.best
 	if not q.has("gc"):  # saved before 2.10.0, when high gear levels cost far more
 		gear.parts = Meta.convert_bolts(gear.lv, float(gear.parts))
+	if q.has("st") and not gear.st.has("coin"):
+		var had := 0
+		while float(gear.st.get("ore", 0)) >= 1e5 * pow(100, had):
+			had += 1
+		had = maxi(had, int(gear.ach.get("ore", 0)))
+		gear.st.coin = Meta.goal("ore", had - 1) if had else float(gear.st.get("ore", 0))
 	var was = q.get("dive")
 	if was is Dictionary and was.get("g", []).size() == 4:
 		seed_ = int(was.seed)

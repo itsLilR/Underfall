@@ -346,11 +346,15 @@ func _bottom() -> void:
 		b.add_child(at(lbl(Data.GUNS[i].n, 13, INK, 500, HORIZONTAL_ALIGNMENT_CENTER), 0, 5, w, 16))
 		var lv := lbl("Lv 1", 15, col, 600, HORIZONTAL_ALIGNMENT_CENTER)
 		b.add_child(at(lv, 0, 21, w, 18))
+		var track := panel(box(Color(0, 0, 0, 0.45), 7))
+		b.add_child(at(track, 6, 39, w - 12, 16))
+		var saved := panel(box(Color(col, 0.5), 7))
+		b.add_child(at(saved, 6, 39, 0, 16))
 		var pr := lbl("", 13, SOFT, 500, HORIZONTAL_ALIGNMENT_CENTER)
 		b.add_child(at(pr, 0, 39, w, 16))
 		var line := panel(box(col, 1))
 		b.add_child(at(line, 4, 57, 0, 3))
-		cards_w.append({"b": b, "lv": lv, "pr": pr, "line": line, "fill": fill, "w": w, "can": null})
+		cards_w.append({"b": b, "lv": lv, "pr": pr, "line": line, "fill": fill, "saved": saved, "w": w, "can": null})
 
 func _nav() -> void:
 	nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -412,7 +416,7 @@ func _dots() -> void:
 
 # ---- refreshed every frame ----
 func update_hud(delta: float) -> void:
-	gold_l.text = Data.fmt(sim.ore)
+	gold_l.text = Data.fmt(sim.seen(sim.ore))
 	depth_l.text = "%d m" % sim.front
 	layer_l.text = Data.LAYERS[sim.layer % 5][0]
 	var od := clampf(float(sim.over) / sim.over_full if sim.over else float(sim.charge) / sim.cells_needed(), 0, 1)
@@ -430,7 +434,10 @@ func update_hud(delta: float) -> void:
 		var price := sim.price(i)
 		var can: bool = sim.ore >= price
 		c.lv.text = "Lv %d" % sim.guns[i]
-		c.pr.text = Data.fmt(price)
+		c.pr.text = Data.fmt(maxf(1.0, sim.seen(price)))
+		var part := clampf(sim.ore / price, 0.0, 1.0)  # how much of it is saved up
+		c.saved.size.x = (c.w - 12) * part
+		c.saved.visible = part > 0.03
 		c.line.size.x = (c.w - 8) * (sim.guns[i] % 10) / 10.0
 		c.line.visible = sim.guns[i] % 10 > 0
 		c.fill.size.x = c.w * (minf(1, sim.up_t / maxf(4, sim.upt() / sim.rush)) if i == sim.up_i and sim.gear.auto else 0.0)
@@ -577,7 +584,7 @@ func show_gear() -> void:
 	screen.set_meta("gear_sc", sc)
 	body.add_child(_rigs())
 
-	var zc := Color(z[3])
+	var zc := Color(Data.piece_colour(sel, view_k))
 	var gd := vbox(1)
 	gd.custom_minimum_size.y = 50
 	var line := hbox()
@@ -653,7 +660,7 @@ func _rigs() -> Control:
 	var area := Control.new()
 	area.custom_minimum_size = Vector2(336, 176)
 	var eq: Array = sim.gear.eq
-	var col := func(i: int) -> String: return data.slots[i].it[int(eq[i])][3]
+	var col := func(i: int) -> String: return "#" + Data.piece_colour(i, int(eq[i]))
 	var bit := int(eq[0])
 	# every bit is built like the Twin bit, a mount and a point, with its own touch
 	var point := "M48 114l12 34 12-34z"
@@ -689,7 +696,7 @@ func _rigs() -> Control:
 func _piece(q: Dictionary, k: int) -> Control:
 	var z: Array = q.it[k]
 	var own := sim.has_piece(sel, k)
-	var c := Color(z[3])
+	var c := Color(Data.piece_colour(sel, k))
 	var used: bool = int(sim.gear.eq[sel]) == k
 	var inner := vbox(2)
 	var ic: TextureRect = icon(z[4] if z.size() > 4 else q.i, c, 30)
@@ -1550,7 +1557,7 @@ func show_away(h: Dictionary) -> void:
 	v.add_child(lbl("Your ship kept digging at %d m for %s%d min." % [sim.front, "%d h " % d if d else "", floori(fmod(hours, 1.0) * 60)], 15, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
 	v.add_child(center(svg(data.away, 120, 120, Vector2(120, 120))))
 	var dl := hbox()
-	var cols := [["+" + Data.fmt(h.ore), "gold", GOLD], ["+" + Data.fmt(h.parts), "bolts", Color("8fdcc2")], ["+" + Data.fmt(h.xp), "XP", Color("8dea5a")]]
+	var cols := [["+" + Data.fmt(sim.seen(h.ore)), "gold", GOLD], ["+" + Data.fmt(h.parts), "bolts", Color("8fdcc2")], ["+" + Data.fmt(h.xp), "XP", Color("8dea5a")]]
 	for c in cols:
 		if c[1] == "XP" and h.xp <= 0:
 			continue

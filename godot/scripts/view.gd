@@ -262,12 +262,13 @@ func _ship_tex(step: int) -> Texture2D:
 	if ship_cache.has(key):
 		return ship_cache[key]
 	var a := step * TAU / 32
-	var drill := Color(Data.SLOT_COLOURS[0][int(sim.gear.eq[0])])
-	var hullc := Color(Data.SLOT_COLOURS[1][int(sim.gear.eq[1])])
-	var core := Color("8ff5ff") if sim.over > 0 else Color(Data.SLOT_COLOURS[2][int(sim.gear.eq[2])])
+	var drill := Color(Data.piece_colour(0, int(sim.gear.eq[0])))
+	var hullc := Color(Data.piece_colour(1, int(sim.gear.eq[1])))
+	var core := Color("8ff5ff") if sim.over > 0 else Color(Data.piece_colour(2, int(sim.gear.eq[2])))
+	var jet := Color(Data.piece_colour(3, int(sim.gear.eq[3])))  # the engine's two arms
 	var shapes := [
-		[_pts([-8.6, -11, -6, -20, -3.4, -11]), Color("ff9d4a")], [_pts([3.4, -11, 6, -20, 8.6, -11]), Color("ff9d4a")],
-		[_pts([-9, -8, -15.5, -9, -14, 1, -10, 4]), Color("b9512f")], [_pts([9, -8, 15.5, -9, 14, 1, 10, 4]), Color("b9512f")],
+		[_pts([-8.6, -11, -6, -20, -3.4, -11]), jet], [_pts([3.4, -11, 6, -20, 8.6, -11]), jet],
+		[_pts([-9, -8, -15.5, -9, -14, 1, -10, 4]), hullc.darkened(0.28)], [_pts([9, -8, 15.5, -9, 14, 1, 10, 4]), hullc.darkened(0.28)],
 		[_pts([-11.5, 4.5, 11.5, 4.5, 11.5, 10.5, -11.5, 10.5]), Color("75656b")],
 		[_pts([-11, -4, -9, -10, -4, -12, 4, -12, 9, -10, 11, -4, 9.5, 7, 0, 9.5, -9.5, 7]), Color("f3dcb8")],
 		[_pts([-10, 3, 10, 3, 9.5, 7, 0, 9.5, -9.5, 7]), hullc], [_pts([-8, -10, -2, -11, -1, -8, -7, -7]), Color("fff7e6")],

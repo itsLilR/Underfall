@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.13.3"
-const NEWS := ["Bosses go up with a proper kaboom", "Each boss's weak spot is on top, where your laser lands, and \"Weak!\" only shows for real weak spot hits", "Power-up timers sit under the Overdrive bar", "Gear page tidied up, with Sets on their own tab", "Smoother menus with a starry sky"]
+const VER := "2.13.4"
+const NEWS := ["Power-up timers now look the same as the Overdrive bar"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

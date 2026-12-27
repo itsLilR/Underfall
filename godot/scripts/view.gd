@@ -826,7 +826,7 @@ func _boss_bar(ci: CanvasItem) -> void:
 	var r0: int = sim.boss_at
 	if r0 == 0 or sim.warping:
 		return
-	var y: float = sim.cam + 83 + mini(sim.timers().size(), 1) * 6.0  # under the power-up bars
+	var y: float = sim.cam + 83 + mini(sim.timers().size(), 1) * 10.0  # under the power-up bars
 	var line := Vector2(30, y + 13)
 	var who: String = Data.BOSSES[Sim.beast(r0)].name
 	_label(ci, line, who, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ffd6f1"))

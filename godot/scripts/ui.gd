@@ -341,12 +341,12 @@ func _top() -> void:
 	hud.add_child(at(od_fill, 16, 68, 0, 5))
 	od_l = _put(lbl("", 12, Color("bfefff"), 400, HORIZONTAL_ALIGNMENT_CENTER), 0, 75, 360, 16)
 	for i in 3:
-		var y := 93.0
-		var track := panel(box(Color(0.06, 0.04, 0.08, 0.8), 7))
-		var fill := panel(box(Color.WHITE, 7))
-		hud.add_child(at(track, 16, y, 104, 14))
-		hud.add_child(at(fill, 16, y, 0, 14))
-		var words := _put(lbl("", 12, INK, 400, HORIZONTAL_ALIGNMENT_CENTER), 16, y - 1, 104, 15)
+		var y := 94.0
+		var track := panel(box(Color(1, 1, 1, 0.11), 3))
+		var fill := panel(box(Color.WHITE, 3))
+		hud.add_child(at(track, 16, y, 328, 5))
+		hud.add_child(at(fill, 16, y, 0, 5))
+		var words := _put(lbl("", 12, INK, 400, HORIZONTAL_ALIGNMENT_CENTER), 16, y + 5, 328, 15)
 		for c in [track, fill, words]:
 			c.visible = false
 		pow_rows.append({"track": track, "fill": fill, "words": words})
@@ -534,16 +534,19 @@ func update_hud(delta: float) -> void:
 			r[k].visible = on
 		if on:
 			var e: Array = running[i]
-			restyle_panel(r.fill, Color(e[3], 0.5))
-			var x := 180.0 - (running.size() * 112 - 8) / 2.0 + i * 112  # side by side, centred
+			restyle_panel(r.fill, e[3])
+			var wide := (328.0 - 8 * (running.size() - 1)) / running.size()  # one alone is as wide as Overdrive's
+			var x := 16.0 + i * (wide + 8)
+			r.track.size.x = wide
+			r.words.size.x = wide
 			r.track.position.x = x
 			r.fill.position.x = x
 			r.words.position.x = x
-			r.fill.size.x = 104 * e[2]
+			r.fill.size.x = wide * e[2]
 			r.words.text = "%s %d s" % [e[0], e[1]]
-			r.words.add_theme_color_override("font_color", Color.WHITE)
+			r.words.add_theme_color_override("font_color", (e[3] as Color).lightened(0.55))
 	if toast and toast.visible:  # it sits under whatever bars are showing
-		toast.position.y = TOP + 96 + 16 * mini(running.size(), 1)
+		toast.position.y = TOP + 96 + 20 * mini(running.size(), 1)
 	_glide(xp_fill, 336 * (1.0 if sim.picking else clampf(sim.xp / sim.need(), 0, 1)), delta)
 	restyle_panel(xp_fill, Color("b98aff") if sim.xp_t > 0 else Color("8450dc"))
 	xp_l.text = "Level up" if sim.picking else "Level %d: %s / %s XP%s" % [sim.lvl, Data.fmt(sim.xp), Data.fmt(sim.need()), " to next perk" if sim.pool().size() else ""]

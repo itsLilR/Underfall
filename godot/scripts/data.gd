@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.11.0"
-const NEWS := ["Each ground layer now has its own bonus", "Beat a boss 5, 15 and 30 times for a skill point each"]
+const VER := "2.11.1"
+const NEWS := ["The rock over a boss gives way once you are 5 m from it", "Gear page: End dive no longer slips under the bottom bar", "The End dive recommendation is plain text now", "Twin bit: beams come out of each tip, and the black square is gone"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

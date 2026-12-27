@@ -230,6 +230,8 @@ func _make_sprites() -> void:
 					img.set_pixel(x, y, pal[m[y][x]])
 		drone.append(ImageTexture.create_from_image(img))
 
+const TWIN_X := 8.5  # how far each Twin bit tip sits from the middle, in the pod's own units
+
 func _ship_tex(step: int) -> Texture2D:
 	## the drill pod in 2 px blocks, at one of 32 angles (0 = pointing down)
 	var key := "%d %s %s" % [step, str(sim.gear.eq), str(sim.over > 0)]
@@ -251,7 +253,7 @@ func _ship_tex(step: int) -> Texture2D:
 	var tips: Array
 	if int(sim.gear.eq[0]) == 3:
 		tips = []
-		for x0 in [-7.5, 7.5]:
+		for x0 in [-TWIN_X, TWIN_X]:
 			tips.append([_pts([x0 - 6, 8, x0 - 3, 21, x0, 31, x0 + 3, 21, x0 + 6, 8]), drill])
 			tips.append([_pts([x0 - 5, 13, x0, 16, x0 + 5, 12, x0 + 4.5, 15.5, x0, 19, x0 - 4.5, 16.5]), drill.darkened(0.45)])
 			tips.append([_pts([x0 - 3, 21, x0, 22.5, x0 + 3, 20, x0 + 2.5, 23, x0, 25.5, x0 - 2.5, 23.5]), drill.darkened(0.45)])
@@ -277,6 +279,10 @@ func _ship_tex(step: int) -> Texture2D:
 	var src := img.duplicate() as Image
 	for y in range(1, PN - 1):
 		for x in range(1, PN - 1):
+			if int(sim.gear.eq[0]) == 3:  # outlines from both sides would fill the gap with black
+				var local := (Vector2(x + 0.5, y + 0.5) - Vector2(PN, PN) / 2.0).rotated(-a) / 0.56
+				if absf(local.x) < TWIN_X - 4.0 and local.y > 11.0:
+					continue
 			if src.get_pixel(x, y).a == 0 and (src.get_pixel(x - 1, y).a > 0 or src.get_pixel(x + 1, y).a > 0 or src.get_pixel(x, y - 1).a > 0 or src.get_pixel(x, y + 1).a > 0):
 				img.set_pixel(x, y, Color8(26, 13, 24))
 	var tex := ImageTexture.create_from_image(img)
@@ -341,6 +347,9 @@ func _from(o: float) -> Vector2:
 	var s: Dictionary = sim.ship
 	var d := Sim.TIP - 3 if o == 0 else Sim.TIP - 8
 	var side := clampf(o, -1, 1) * 4
+	if sim.pc(0, 3) and o != 0:  # Twin bit: the sprite is drawn at 1.12 of its own units, tips 31 down
+		d = 31.0 * 1.12 - 1.5
+		side = signf(o) * TWIN_X * 1.12
 	return Vector2(s.x + s.ax * d - s.ay * side, s.y + s.ay * d + s.ax * side)
 
 var soft_dot: GradientTexture2D

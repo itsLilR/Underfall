@@ -50,6 +50,7 @@ const DEEP_BOSS := 0.04   # and each boss deeper has this much more health,
 const DEEP_MAX := 0.5     # up to this
 const BOSS_PAST := 250  # metres past a warped-to boss before the skipped depth pays out
 const BOSS_ROWS := 6
+const BOSS_NEAR := 5    # metres short of a creature's pocket at which all the rock over it gives way
 const BOSS_C0 := 6       # the columns it covers, wide enough to stop the drill
 const BOSS_C1 := 28
 const BOSS_TOUGH := 1.5  # its health, against the same patch of plain rock
@@ -568,10 +569,29 @@ func boss_cut(from_: Vector2, e: Dictionary) -> Dictionary:
 		s += 2.0
 	return e
 
+## everything left above the creature's pocket breaks at once, so the fight starts straight away
+func _open_up(r0: int) -> void:
+	var broke := false
+	for r in range(maxi(0, maxi(cut_r, front - 26)), r0):
+		var q := row(r)
+		for c in C:
+			if q.t[c] == 0 or q.t[c] == 6:
+				continue
+			if q.t[c] == 3:  # no red gem blasts in the middle of the rush
+				q.t[c] = 1
+			kill(c, r)
+			broke = true
+	if broke:
+		shake = maxf(shake, 10)
+		_play(130, 0.34, 0.12, "sine", 55)
+
 func _boss_tick() -> void:
 	if warping or boss_lost:
 		return
 	if boss_at == 0:
+		var next := maxi(BOSS_EVERY, (boss_done / BOSS_EVERY + 1) * BOSS_EVERY)
+		if front >= next - BOSS_NEAR and front < next:
+			_open_up(next)
 		var r0 := (front + 2) / BOSS_EVERY * BOSS_EVERY
 		if r0 < BOSS_EVERY or r0 <= boss_done or front < r0 - 2:
 			return

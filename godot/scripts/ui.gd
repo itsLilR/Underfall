@@ -526,6 +526,7 @@ func _header(title: String, right: Control) -> HBoxContainer:
 
 # ---- gear ----
 func show_gear() -> void:
+	var old: int = screen.get_meta("gear_sc").scroll_vertical if screen and screen.has_meta("gear_sc") else 0
 	var v := _sheet(8, Vector4(12, 18, 12, 16))
 	sim.new_piece = false
 	var q: Dictionary = data.slots[sel]
@@ -539,7 +540,15 @@ func show_gear() -> void:
 	bi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add(bolt, [bi, lbl(Meta.bolts(parts), 15, GOLD, 600)])
 	v.add_child(_header("Gear", bolt))
-	v.add_child(_rigs())
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var body := vbox(8)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(body)
+	v.add_child(sc)
+	screen.set_meta("gear_sc", sc)
+	body.add_child(_rigs())
 
 	var zc := Color(z[3])
 	var gd := vbox(1)
@@ -547,37 +556,35 @@ func show_gear() -> void:
 	var line := hbox()
 	add(line, [grow(lbl(z[0], 18, zc, 600)), lbl(Data.RAR[int(z[2])][0] + ("" if own else ", found in crates"), 13, Data.RAR[int(z[2])][1])])
 	add(gd, [line, lbl(z[1], 14, INK, 400, 0, true)])
-	v.add_child(gd)
+	body.add_child(gd)
 
 	var gs := PanelContainer.new()
 	gs.add_theme_stylebox_override("panel", box(PANEL, 12, Color(0, 0, 0, 0), 0, Vector4(12, 9, 12, 9)))
 	var gr := hbox(12)
 	add(gr, [grow(lbl(q.s, 14)), lbl("+%d%% now" % ((lv - 1) * 10), 14), lbl("+%d%% next" % (lv * 10), 14, GREEN, 600)])
 	gs.add_child(gr)
-	v.add_child(gs)
+	body.add_child(gs)
 
 	var two := hbox(7)
 	var ok: bool = parts >= c
 	var al := Meta.all_up(sim)
 	add(two, [grow(go("Upgrade " + q.n.to_lower(), Meta.bolts(c) if ok else "needs " + Meta.bolts(ceilf(c - parts)).replace(" ", " more "), func(): _upgrade(), ok, false, 52)),
 		grow(go("Upgrade all", "+%d level%s, %s" % [al.n, "s" if al.n > 1 else "", Meta.bolts(al.sum)] if al.n else "not enough bolts", func(): _upgrade_all(), al.n > 0, false, 52))])
-	v.add_child(two)
+	body.add_child(two)
 	var found := 0
 	for k in Data.PIECES:
 		if sim.has_piece(sel, k):
 			found += 1
-	v.add_child(lbl("%s pieces: %d of %d found. Tap one to use it." % [q.n, found, Data.PIECES], 13, SOFT, 400, 0, true))
+	body.add_child(lbl("%s pieces: %d of %d found. Tap one to use it." % [q.n, found, Data.PIECES], 13, SOFT, 400, 0, true))
 
 	var its := hbox(4)
 	var order := range(Data.PIECES)
 	order.sort_custom(func(a, b): return a < b if int(q.it[a][2]) == int(q.it[b][2]) else int(q.it[a][2]) < int(q.it[b][2]))
 	for k in order:
 		its.add_child(grow(_piece(q, k)))
-	v.add_child(its)
+	body.add_child(its)
+	sc.set_deferred("scroll_vertical", old)
 
-	var sp := Control.new()
-	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(sp)
 	var g := sim.gain()
 	var es := "Ending a dive gives a permanent boost."
 	if g >= Sim.BOOST:
@@ -594,17 +601,14 @@ func show_gear() -> void:
 	v.add_child(go("End dive", "%s, %s" % ["+%s%% damage and gold" % _num(g) if g else "boost grows as you slow", Meta.bolts(sim.scrap())], func(): m.open_screen(7), true, true))
 	refresh_screen = show_gear
 
-## shown above End dive once a new dive pays off: maximum boost reached, or digging has slowed
-func _end_notice(last: String) -> PanelContainer:
+## in place of the usual line above End dive once a new dive pays off: plain text, so only End dive reads as a button
+func _end_notice(last: String) -> VBoxContainer:
 	var why := "Maximum boost reached (+%s%%)." % _num(Sim.BOOST)
 	if last:
-		why += "\n%s." % last
-	var t := vbox(2)
-	add(t, [lbl("End dive recommended", 15, GOLD, 600), lbl(why, 13, INK, 500, 0, true)])
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(Color("3d2b30"), 12, GO, 2, Vector4(12, 8, 12, 8)))
-	p.add_child(t)
-	return p
+		why += " %s." % last
+	var t := vbox(1)
+	add(t, [lbl("End dive recommended", 14, GOLD, 600), lbl(why, 13, SOFT, 400, 0, true)])
+	return t
 
 static func _num(v: float) -> String:
 	return str(int(v)) if v == floorf(v) else "%.1f" % v

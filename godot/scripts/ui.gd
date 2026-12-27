@@ -288,6 +288,8 @@ func _pause_page(v: bool) -> void:
 	pause_cover.add_child(at(c, 48, 0, WD - 96, HT))
 	_title(c, "Paused")
 	c.add_child(lbl("%d m, %s" % [sim.front, Data.LAYERS[sim.layer % 5][0]], 16, INK, 500, HORIZONTAL_ALIGNMENT_CENTER))
+	if Data.LAYERS[sim.layer % 5][2] != "":
+		c.add_child(lbl("This ground has %s" % Data.LAYERS[sim.layer % 5][2], 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER))
 	c.add_child(go("Resume", "", func(): m.set_paused(false), true, true))
 
 func paint_speed() -> void:
@@ -1040,7 +1042,7 @@ func _boss_log(v: VBoxContainer, scroll: int) -> void:
 			found += 1
 	v.add_child(_header("Boss log", lbl("%d of %d beaten" % [found, Data.BOSSES.size()], 15, Color("ff9adb"), 600)))
 	v.add_child(_award_tabs())
-	v.add_child(lbl("One waits every %d m, in this order, then they come round again, tougher." % Sim.BOSS_EVERY, 13, SOFT, 400, 0, true))
+	v.add_child(lbl("One waits every %d m, in this order, then they come round again, tougher. Beat one 5, 15 and 30 times for a skill point each." % Sim.BOSS_EVERY, 13, SOFT, 400, 0, true))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1091,6 +1093,9 @@ func _boss_card(k: int) -> Control:
 		else:
 			lines.append(lbl("Beaten %d time%s, best %.1f s" % [int(e.n), "" if int(e.n) == 1 else "s", float(e.best)], 13, GREEN, 600, 0, true))
 			lines.append(lbl("Deepest: %d m" % int(e.deep), 13, INK, 400, 0, true))
+			var level := Sim.mastery(int(e.n))
+			var progress := "Mastered" if level >= Sim.MASTERY.size() else "Mastery %d of %d, next at %d beats" % [level, Sim.MASTERY.size(), Sim.MASTERY[level]]
+			lines.append(lbl(progress, 13, GOLD, 600, 0, true))
 	else:
 		lines.append(lbl("Waits at %d m" % first, 13, SOFT, 400, 0, true))
 	add(mid, lines)

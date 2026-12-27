@@ -94,6 +94,7 @@ const QUICK := 750.0
 const BOOST := 25.0
 const PUSH := 150  # a dive that reaches full boost moves the hard rock this many metres down
 const FAST := 500  # metres a minute: no boost above this, and a new dive is warped past it
+const MASTERY := [5, 15, 30]  # beats of one boss that each pay a skill point
 const SLOW := 20  # metres a minute: full boost
 const MARKS := 19  # a depth mark every 10 s, so the speed is averaged over 3 minutes
 const PERCH := [Vector2(-30, -2), Vector2(30, -2), Vector2(-46, -18), Vector2(46, -18), Vector2(-22, -27), Vector2(22, -27), Vector2(-50, 8), Vector2(50, 8), Vector2(-10, -40), Vector2(10, -40)]
@@ -317,22 +318,27 @@ func target() -> int:
 	return b
 
 # ---- world ----
+## which of the five grounds a depth is in
+static func layer_of(m: int) -> int:
+	return posmod(floori(float(m) / Data.LAY), Data.LAYERS.size())
+
 func row(r: int) -> Row:
 	var q: Row = rows.get(r)
 	if q != null:
 		return q
 	q = Row.new()
 	var tf := tough(r)
+	var ground := layer_of(r)
 	for c in C:
 		var t := 0
 		if r >= floori(noise(c * 0.13, 0, seed_) * 9) and noise(c * 0.09 + r * 0.06, r * 0.1 - c * 0.05, seed_ + 2) < 0.735:
 			var h := hashf(c, r, seed_ + 5)
-			if h < 0.004:  # red gems: rare, as each one blows a big hole
+			if h < (0.0055 if ground == 3 else 0.004):  # red gems: rare, as each one blows a big hole
 				t = 3
-			elif h >= 0.011 and h < 0.02:  # blue cells, as common as before
+			elif h >= 0.011 and h < (0.026 if ground == 1 else 0.02):  # blue cells
 				t = 4
 			else:
-				t = 2 if noise(c * 0.15 + r * 0.12 + 30, r * 0.16 - c * 0.11, seed_ + 7) * 0.8 + noise(c * 0.4, r * 0.4, seed_ + 8) * 0.2 > 0.7 else 1
+				t = 2 if noise(c * 0.15 + r * 0.12 + 30, r * 0.16 - c * 0.11, seed_ + 7) * 0.8 + noise(c * 0.4, r * 0.4, seed_ + 8) * 0.2 > (0.66 if ground == 2 else 0.7) else 1
 		q.t[c] = t
 		q.h[c] = STRENGTH[t] * tf
 	if posmod(r, 60) == 35 and r > cr:
@@ -696,7 +702,23 @@ func _snapshot() -> Dictionary:
 	return {"ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 
 ## how often each creature has been beaten, the quickest fight and the deepest one
-func _log_boss(r0: int) -> void:
+static func mastery(beats: int) -> int:
+	var level := 0
+	for at in MASTERY:
+		if beats >= at:
+			level += 1
+	return level
+
+## pays the skill points a boss's record has earned and not yet had; returns how many
+func _pay_mastery(e: Dictionary) -> int:
+	var due := mastery(int(e.n)) - int(e.get("paid", 0))
+	if due <= 0:
+		return 0
+	e.paid = mastery(int(e.n))
+	gear.sp = int(gear.sp) + due
+	return due
+
+func _log_boss(r0: int) -> int:
 	var key := str(beast(r0))
 	var e: Dictionary = gear.log.get(key, {"n": 0, "best": 0.0, "deep": 0})
 	e.n = int(e.n) + 1
@@ -704,6 +726,7 @@ func _log_boss(r0: int) -> void:
 	if boss_t > 0 and (float(e.best) == 0.0 or boss_t / 60.0 < float(e.best)):
 		e.best = boss_t / 60.0
 	gear.log[key] = e
+	return _pay_mastery(e)
 
 func _boss_break(r0: int) -> void:
 	if not beaten:  # the first one this dive: a gentler run-up carries on a little past it
@@ -713,7 +736,7 @@ func _boss_break(r0: int) -> void:
 	boss_hot = false
 	var at := boss_spot()  # read before the fight is put away
 	var won := boss_kind > 0  # a hard one beaten
-	_log_boss(r0)
+	var mastered := _log_boss(r0)
 	stop = 0
 	gear.grudge.erase(str(r0))
 	gear.after[str(r0)] = _snapshot()
@@ -727,7 +750,10 @@ func _boss_break(r0: int) -> void:
 	gear.parts += parts
 	banner = 140
 	banner_text = "%s beaten" % BOSS_HARDS[boss_kind][0] if won else "Boss broken"
-	note = "+%d skill points, +%d bolts" % [points, parts] if points else "+%d bolts" % parts
+	if mastered:
+		banner_text = "%s mastery %d of %d" % [Data.BOSSES[beast(r0)].name, mastery(int(gear.log[str(beast(r0))].n)), MASTERY.size()]
+	var won_points := points + mastered
+	note = "+%d skill point%s, +%d bolts" % [won_points, "" if won_points == 1 else "s", parts] if won_points else "+%d bolts" % parts
 	shake = 14
 	rings.append({"x": at.x, "y": at.y, "r": 10.0, "m": 160.0, "c": Color8(255, 150, 230), "f": true})
 	for i in 60:
@@ -851,7 +877,7 @@ func _powers() -> void:
 			boss_cap = true
 			_drop()
 		return
-	cap_in -= s
+	cap_in -= s * (1.5 if layer_of(front) == 4 else 1.0)  # Amber root: capsules come sooner
 	if cap_in <= 0:
 		cap_in = 60.0 + r_() * 30.0
 		_drop()
@@ -1779,7 +1805,8 @@ func _advance() -> void:
 			banner = 150
 			banner_text = Data.LAYERS[layer % 5][0]
 			gear.parts += 25
-			note = "+25 bolts"
+			var good: String = Data.LAYERS[layer % 5][2]
+			note = "+25 bolts" if good == "" else "+25 bolts, %s" % good
 	cut_r = maxi(cut_r, front - 26)
 	for k in rows.keys():
 		if k < front - 26:
@@ -2061,6 +2088,8 @@ func from_save(q: Dictionary) -> void:
 		elif q.has(k):
 			gear[k] = q[k]
 	count_stars()
+	for e in gear.log.values():  # beats recorded before mastery existed count too
+		_pay_mastery(e)
 	for k in ["lv", "eq", "own"]:
 		gear[k] = gear[k].map(func(v): return int(v))
 	if not q.has("gc"):  # saved before 2.10.0, when high gear levels cost far more

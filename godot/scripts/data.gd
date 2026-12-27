@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.10.2"
-const NEWS := ["Maximum end dive boost now comes at 20 m a minute"]
+const VER := "2.11.0"
+const NEWS := ["Each ground layer now has its own bonus", "Beat a boss 5, 15 and 30 times for a skill point each"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -134,7 +134,8 @@ const POWERS := [
 	["Time stop", "Boss clock frozen", Color("8ff5ff"), [".#######.", "..#...#..", "..#...#..", "...###...", "....#....", "...#.#...", "..#.#.#..", "..#####..", ".#######."]],
 ]
 
-const LAYERS := [["Rust shelf", 10.0], ["Cobalt deep", 222.0], ["Moss vault", 165.0], ["Rose quartz", 322.0], ["Amber root", 34.0]]
+# name, colour, and what the layer is good for
+const LAYERS := [["Rust shelf", 10.0, ""], ["Cobalt deep", 222.0, "more blue cells"], ["Moss vault", 165.0, "more gold"], ["Rose quartz", 322.0, "more red gems"], ["Amber root", 34.0, "more power-ups"]]
 const LAY := 100
 
 const GUNS := [

@@ -28,7 +28,8 @@
 | 📋 | **Dive summary** | Depth, rocks, bolts and boost after each dive, next to the last one. The warp starts when you tap Keep digging |
 | ⏯️ | **Pause and speed** | Pause screen, and speed at ×1, ×1.5 or ×2 |
 | 🏆 | **Achievements** | Endless tiers that pay bolts or skill points, including full-boost dives, Deep core and gear levels |
-| 📖 | **Boss log** | On the Awards page: the five bosses, unlocked as you beat them, with how often, your best time and the deepest one |
+| 🪨 | **Ground layers** | A new one every 100 m. Cobalt deep has more blue cells, Moss vault more gold, Rose quartz more red gems and Amber root more power-ups. Rust shelf is plain ground |
+| 📖 | **Boss log** | On the Awards page: the five bosses, unlocked as you beat them, with how often, your best time and the deepest one. Beating one 5, 15 and 30 times pays a skill point each time |
 | 🌙 | **Away rewards** | Gold, bolts and XP while the game is closed |
 | 🔄 | **Updates itself** | New versions arrive inside the app, signature checked |
 | 💾 | **Saves** | On the phone, backed up before each update. Move your save to another device as a file (Settings, Move save) |

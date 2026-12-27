@@ -191,7 +191,7 @@ func collect() -> void:
 
 func end_dive() -> void:
 	sum_prev = sim.gear.sum.duplicate()
-	var now := {"depth": sim.front, "rocks": int(sim.gear.st.rock) - sim.rock0 if sim.rock0 >= 0 else -1, "bolts": sim.scrap(), "boost": sim.gain()}
+	var now := {"depth": sim.front, "rocks": int(sim.gear.st.rock) - sim.rock0 if sim.rock0 >= 0 else -1, "bolts": sim.scrap(), "boost": sim.gain(), "record": sim.front > int(sim.gear.best0)}
 	sim.end_dive()
 	sim.gear.sum = now
 	sim.gear.warp_due = 2 if sim.retried else 1

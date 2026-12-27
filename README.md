@@ -25,8 +25,8 @@
 | 🛡️ | **Gear** | Drill, hull, core and engine pieces, five of each to find, levelled with bolts. The Twin bit gives the drill two tips, each with its own beams |
 | 🔁 | **Dives** | End one for bolts and a permanent boost, which is largest once digging slows to 20 m a minute, averaged over 3 minutes (kept when you close the game). Reaching that also moves the hard rock 150 m deeper |
 | ⏩ | **Warp** | A new dive warps to just past the last boss you broke, with the upgrades you had then. The skipped depth pays out once you drill 250 m past it |
-| 📋 | **Dive summary** | Depth, rocks, bolts and boost after each dive, next to the last one. The warp starts when you tap Keep digging |
-| ⏯️ | **Pause and speed** | Pause screen, and speed at ×1, ×1.5 or ×2 |
+| 📋 | **Dive summary** | Depth, rocks, bolts and boost after each dive, next to the last one, and a shout when it is your deepest yet. The warp starts when you tap Keep digging |
+| ⏯️ | **Pause and speed** | The pause screen lists your perks, and speed runs at ×1, ×1.5 or ×2 |
 | 🏆 | **Achievements** | Endless tiers that pay bolts or skill points, including full-boost dives, Deep core and gear levels |
 | 🪨 | **Ground layers** | A new one every 100 m. Cobalt deep has more blue cells, Moss vault more gold, Rose quartz more red gems and Amber root more power-ups. Rust shelf is plain ground. A title card names each one and its bonus as you arrive |
 | 📖 | **Boss log** | On the Awards page: the five bosses, unlocked as you beat them, with how often, your best time and the deepest one. Beating one 5, 15 and 30 times pays a skill point each time |

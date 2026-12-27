@@ -232,6 +232,30 @@ func _make_sprites() -> void:
 
 const TWIN_X := 8.5  # how far each Twin bit tip sits from the middle, in the pod's own units
 
+var flame_from := Vector2.ZERO  # where the pod was last frame
+var flame_push := 0.0           # 0 hovering to 1 diving hard
+
+## a blocky flame out of the back of the pod: longer the faster it goes, blue in overdrive
+func _booster(ci: CanvasItem, at: Vector2, aim: Vector2) -> void:
+	flame_push = lerpf(flame_push, clampf(at.distance_to(flame_from) / 2.5, 0.0, 1.0), 0.15)
+	flame_from = at
+	var back := -aim.normalized()
+	var side := Vector2(-back.y, back.x)
+	var tones := [Color("2f8dff"), Color("8ff5ff"), Color("eefeff")] if sim.over > 0 else [Color("ff6a2a"), Color("ffb347"), Color("fff3c4")]
+	var long := 20.0 + 16.0 * flame_push + 4.0 * sin(sim.tick * 0.9) + 2.5 * sin(sim.tick * 2.3)
+	var d := 0.0
+	while d < long:
+		var t := d / long
+		var wide := 8.5 * (1.0 - t) + 1.0
+		var o := -wide
+		while o <= wide:
+			var p := at + back * (14.0 + d) + side * o
+			var tone: Color = tones[2] if absf(o) < wide * 0.35 and t < 0.45 else (tones[1] if absf(o) < wide * 0.7 and t < 0.75 else tones[0])
+			ci.draw_rect(Rect2((p / 2.0).floor() * 2.0, Vector2(2, 2)), Color(tone, 1.0 - t * t * 0.7))
+			o += 1.6
+		d += 1.6
+	_soft(ci, at + back * 20.0, 15.0 + 4.0 * flame_push, Color(tones[0], 0.45))  # its glow
+
 func _ship_tex(step: int) -> Texture2D:
 	## the drill pod in 2 px blocks, at one of 32 angles (0 = pointing down)
 	var key := "%d %s %s" % [step, str(sim.gear.eq), str(sim.over > 0)]
@@ -253,7 +277,7 @@ func _ship_tex(step: int) -> Texture2D:
 	var tips: Array
 	if int(sim.gear.eq[0]) == 3:
 		# a gold bridge fills the space between the two bits, so nothing dark shows there
-		tips = [[_pts([-4, 8, 4, 8, 7, 22, -7, 22]), drill.darkened(0.18)]]
+		tips = [[_pts([-4, 8, 4, 8, 8, 29, 0, 23, -8, 29]), drill.darkened(0.18)]]
 		for x0 in [-TWIN_X, TWIN_X]:
 			tips.append([_pts([x0 - 6, 8, x0 - 3, 21, x0, 31, x0 + 3, 21, x0 + 6, 8]), drill])
 			tips.append([_pts([x0 - 5, 13, x0, 16, x0 + 5, 12, x0 + 4.5, 15.5, x0, 19, x0 - 4.5, 16.5]), drill.darkened(0.45)])
@@ -491,21 +515,10 @@ func _boss_words(ci: CanvasItem) -> void:
 		var fighting: bool = sim.boss_at == r0
 		var mid: Vector2 = sim.boss_spot() if fighting else Vector2(150, (r0 + Sim.BOSS_ROWS / 2.0) * CS)
 		var x := clampf(mid.x, 75.0, 225.0) - 150.0  # the words stay on screen
-		var at := Vector2(x, _boss_top(kind, mid) - 15)
-		var name_: String = Data.BOSSES[kind].name
-		var tone := Color("ffd6f1")
-		if fighting and sim.boss_limit() >= 0:
-			var left := ceili(sim.boss_limit() / 60.0)
-			name_ += "  ·  %d s" % left
-			if left <= 10:
-				tone = Color("ff6a5a")
-			var hard: String = Sim.BOSS_HARDS[sim.boss_kind][0]
-			hard += "  ·  +%d%% damage" % roundi(sim.boss_bonus(r0) * 100)
-			var above := at - Vector2(0, 14)
-			ci.draw_string_outline(font, above, hard, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
-			ci.draw_string(font, above, hard, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, [Color("bdf08a"), Color("ffb84d"), Color("ff6a5a")][sim.boss_kind])
-		ci.draw_string_outline(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, 4, Color(0.08, 0.05, 0.08, 0.85))
-		ci.draw_string(font, at, name_, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, tone)
+		if not fighting:  # during the fight the name sits in the bar above the ship
+			var at := Vector2(x, _boss_top(kind, mid) - 15)
+			ci.draw_string_outline(font, at, Data.BOSSES[kind].name, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, 4, Color(0.08, 0.05, 0.08, 0.85))
+			ci.draw_string(font, at, Data.BOSSES[kind].name, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, Color("ffd6f1"))
 		if fighting and not sim.boss_aimed:
 			var hint := Vector2(x, mid.y + 64)
 			ci.draw_string_outline(font, hint, "Aim at it for full damage", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
@@ -550,6 +563,7 @@ func _top(ci: CanvasItem) -> void:
 	var tex := _ship_tex(posmod(roundi(ang / TAU * 32), 32))
 	if sim.frenzy:
 		_soft(ci, Vector2(x, y), 46, Color(1, 0.16, 0.1, 0.75 + sin(sim.tick * 0.3) * 0.2))
+	_booster(ci, Vector2(x, y), Vector2(sh.ax, sh.ay))
 	ci.draw_texture_rect(tex, Rect2(roundf(x / 2) * 2 - 48, roundf(y / 2) * 2 - 48, 96, 96), false)
 	var usual: int = sim.drones() - (4 if sim.swarm else 0)
 	for i in sim.drones():
@@ -589,7 +603,7 @@ func _top(ci: CanvasItem) -> void:
 
 ## the card for new ground: slides in below the fight and above the joystick, then fades
 func _title_card(ci: CanvasItem) -> void:
-	if sim.title_t <= 0:
+	if sim.title_t <= 0 or sim.boss_at or sim.picking:
 		return
 	var k := minf(1.0, (Sim.TITLE - sim.title_t) / 16.0)
 	var a := k * minf(1.0, sim.title_t / 30.0)
@@ -605,22 +619,43 @@ func _title_card(ci: CanvasItem) -> void:
 	ci.draw_string(font, Vector2(-x, y + 49), "Plain ground" if good == "" else good.left(1).to_upper() + good.substr(1) + " here", HORIZONTAL_ALIGNMENT_CENTER, W, 15, Color(1, 1, 1, a))
 	ci.draw_string(font, Vector2(-x, y + 64), "+25 bolts", HORIZONTAL_ALIGNMENT_CENTER, W, 12, Color(1, 0.82, 0.54, a))
 
+## the fight's name, difficulty, clock and health, fixed above the ship
+func _boss_bar(ci: CanvasItem) -> void:
+	var r0: int = sim.boss_at
+	if r0 == 0 or sim.warping:
+		return
+	var y: float = sim.cam + 80
+	ci.draw_rect(Rect2(24, y, 252, 27), Color(0.06, 0.035, 0.06, 0.92))
+	var line := Vector2(30, y + 13)
+	ci.draw_string(font, line, Data.BOSSES[Sim.beast(r0)].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ffd6f1"))
+	if sim.boss_limit() >= 0:
+		var left := ceili(sim.boss_limit() / 60.0)
+		ci.draw_string(font, line, "%d s" % left, HORIZONTAL_ALIGNMENT_RIGHT, 240, 12, Color("ff6a5a") if left <= 10 else Color.WHITE)
+		var hard := "%s +%d%% dmg" % [Sim.BOSS_HARDS[sim.boss_kind][0], roundi(sim.boss_bonus(r0) * 100)]
+		ci.draw_string(font, line, hard, HORIZONTAL_ALIGNMENT_CENTER, 240, 11, [Color("bdf08a"), Color("ffb84d"), Color("ff6a5a")][sim.boss_kind])
+	var part := clampf(sim.boss_hp / sim.boss_max(r0), 0.0, 1.0)
+	ci.draw_rect(Rect2(30, y + 18, 240, 6), Color("3a2933"))
+	ci.draw_rect(Rect2(30, y + 18, 240 * part, 6), Color("ff7ad0"))
+
 func _floating(ci: CanvasItem) -> void:
+	var fight: bool = sim.boss_at > 0 and not sim.warping
 	_title_card(ci)
+	_boss_bar(ci)
 	for t in sim.hits:  # damage numbers off the creature: they pop, then fade
 		var size := 22 if t.big else (15 if t.hot else 13)
 		var a: float = minf(1, t.l / 14.0)
 		var at := Vector2(t.x - 150, t.y)
 		ci.draw_string_outline(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, 4, Color(0.08, 0.05, 0.08, a * 0.85))
 		ci.draw_string(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, Color(t.c, a))
-	for t in sim.txt:
+	for t in ([] if fight or sim.picking else sim.txt):
 		var size := 18 if t.big else 13
 		var col: Color = t.c
 		col.a = minf(1, t.l / 14.0)
 		var at := Vector2(t.x - 150, t.y)
 		ci.draw_string_outline(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, 4, Color(0.08, 0.05, 0.08, col.a * 0.75))
 		ci.draw_string(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, col)
-	if sim.banner > 0:
+	# only a power-up's name shows over a fight, and nothing while a perk is being picked
+	if sim.banner > 0 and not sim.picking and (not fight or Data.POWERS.any(func(p): return p[0] == sim.banner_text)):
 		var a := minf(1, sim.banner / 50.0)
 		var at := Vector2(0, sim.cam + 160)
 		ci.draw_string_outline(font, at, sim.banner_text, HORIZONTAL_ALIGNMENT_CENTER, 300, 32, 8, Color(0.08, 0.05, 0.08, a * 0.7))

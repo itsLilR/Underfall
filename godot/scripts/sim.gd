@@ -128,7 +128,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -1593,6 +1593,7 @@ func _retry(r0: int) -> void:
 	rock0 = int(gear.st.rock)
 
 func _reset_dive() -> void:
+	gear.best0 = gear.best  # the depth this dive has to beat
 	boss_lost = 0
 	base_m = 0
 	if front >= 50:
@@ -1690,7 +1691,7 @@ func step() -> void:
 		over -= 1
 	if banner > 0:
 		banner -= 1
-	if title_t > 0:
+	if title_t > 0 and boss_at == 0:  # held back while a fight is on
 		title_t -= 1
 	if ship.kick > 0:
 		ship.kick -= 1
@@ -2127,6 +2128,8 @@ func from_save(q: Dictionary) -> void:
 		_pay_mastery(e)
 	for k in ["lv", "eq", "own"]:
 		gear[k] = gear[k].map(func(v): return int(v))
+	if not q.has("best0"):  # a dive already under way has its own depth in the best
+		gear.best0 = gear.best
 	if not q.has("gc"):  # saved before 2.10.0, when high gear levels cost far more
 		gear.parts = Meta.convert_bolts(gear.lv, float(gear.parts))
 	var was = q.get("dive")

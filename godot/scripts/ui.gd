@@ -279,10 +279,12 @@ func _pause_page(v: bool) -> void:
 		pause_cover = null
 	if not v:
 		return
-	pause_cover = panel(box(Color(0.08, 0.05, 0.08, 0.78), 0))
+	pause_cover = panel(box(Color(0, 0, 0, 0), 0))
 	pause_cover.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(pause_cover)
 	at(pause_cover, 0, 0, WD, HT)
+	var back := _blur()
+	pause_cover.add_child(at(back, 0, 0, WD, HT))
 	var c := vbox(10)
 	c.alignment = BoxContainer.ALIGNMENT_CENTER
 	pause_cover.add_child(at(c, 48, 0, WD - 96, HT))
@@ -290,7 +292,29 @@ func _pause_page(v: bool) -> void:
 	c.add_child(lbl("%d m, %s" % [sim.front, Data.LAYERS[sim.layer % 5][0]], 16, INK, 500, HORIZONTAL_ALIGNMENT_CENTER))
 	if Data.LAYERS[sim.layer % 5][2] != "":
 		c.add_child(lbl("This ground has %s" % Data.LAYERS[sim.layer % 5][2], 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER))
+	_pause_perks(c)
 	c.add_child(go("Resume", "", func(): m.set_paused(false), true, true))
+
+## what this dive has picked up, one chip a perk
+func _pause_perks(c: VBoxContainer) -> void:
+	var flow := HFlowContainer.new()
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	for d in Data.DECK + Data.REPEAT:
+		var have := sim.n(d[0])
+		if have <= 0:
+			continue
+		var col: Color = Data.RAR[d[3]][1]
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override("panel", box(Color("1c1219").lerp(col, 0.26), 9, col, 1, Vector4(9, 4, 9, 4)))
+		chip.add_child(lbl("%s ×%d" % [d[1], have], 13, INK, 500))
+		flow.add_child(chip)
+	c.add_child(lbl("Your perks" if flow.get_child_count() else "No perks picked yet", 14, INK if flow.get_child_count() else SOFT, 600, HORIZONTAL_ALIGNMENT_CENTER))
+	if flow.get_child_count():
+		c.add_child(flow)
+	else:
+		flow.queue_free()
 
 func paint_speed() -> void:
 	var v: bool = sim.speed > 1
@@ -417,10 +441,13 @@ func update_hud(delta: float) -> void:
 			restyle(c.b, box(Color("1c1219").lerp(col, 0.24) if can else Color("1c1219e8"), 14, col if can else Color("3a2c34"), 2))
 			c.pr.add_theme_color_override("font_color", INK if can else SOFT)
 	_dots()
-	if toast and toast.visible:
-		toast_t -= delta
-		if toast_t <= 0:
-			hide_toast()
+	if toast and toast_t > 0:  # it waits out a boss fight or a perk pick, then carries on
+		var busy: bool = (sim.boss_at > 0 and not sim.warping) or sim.picking
+		toast.visible = not busy
+		if not busy:
+			toast_t -= delta
+			if toast_t <= 0:
+				hide_toast()
 	_live(delta)
 
 func restyle_panel(p: Panel, col: Color) -> void:
@@ -481,6 +508,7 @@ func tell(small: String, title: String, text: String, col: Color, path: String, 
 
 func hide_toast() -> void:
 	toast.visible = false
+	toast_t = 0.0
 
 # ---- screens ----
 func close_screen() -> void:
@@ -807,6 +835,45 @@ class Web:
 				pts.append(a.bezier_interpolate(Vector2(a.x, mid), Vector2(b.x, mid), b, i / 16.0))
 			draw_polyline(pts, l[2], l[3], true)
 
+## the scroller with a soft edge wherever there is more to scroll to
+func _faded(sc: ScrollContainer) -> Control:
+	var hold := Control.new()
+	hold.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hold.mouse_filter = Control.MOUSE_FILTER_PASS
+	hold.add_child(sc)
+	sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var edges: Array[TextureRect] = []
+	for low in [false, true]:
+		var g := Gradient.new()
+		g.set_color(0, Color(BG, 0.0 if low else 1.0))
+		g.set_color(1, Color(BG, 1.0 if low else 0.0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = g
+		tex.width = 4
+		tex.height = 32
+		tex.fill_from = Vector2(0, 0)
+		tex.fill_to = Vector2(0, 1)
+		var r := TextureRect.new()
+		r.texture = tex
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_SCALE
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hold.add_child(r)
+		r.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE if low else Control.PRESET_TOP_WIDE)
+		if low:
+			r.offset_top = -30
+		else:
+			r.offset_bottom = 30
+		r.visible = false
+		edges.append(r)
+	var bar := sc.get_v_scroll_bar()
+	var paint := func():
+		edges[0].visible = bar.value > 2
+		edges[1].visible = bar.value < bar.max_value - bar.page - 2
+	bar.value_changed.connect(func(_v): paint.call())
+	bar.changed.connect(paint)
+	return hold
+
 func show_tree() -> void:
 	var scrolled := 0
 	if screen and screen.has_meta("tree"):
@@ -825,7 +892,7 @@ func show_tree() -> void:
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.scroll_deadzone = 12
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	v.add_child(sc)
+	v.add_child(_faded(sc))
 	var web := Web.new()
 	web.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	web.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1198,7 +1265,8 @@ func show_damage() -> void:
 	var v := _cover()
 	_title(v, "Damage this dive")
 	_damage_rows(v, false)
-	v.add_child(lbl("Falling rock is not a weapon. It is chunks you cut loose, which break and hit the ground below.", 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	if sim.tally[5] > 0:
+		v.add_child(lbl("Falling rock is not a weapon. It is chunks you cut loose, which break and hit the ground below.", 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
 	v.add_child(go("Keep digging", "", func(): m.close()))
 
 func _card(inner: Control) -> PanelContainer:
@@ -1257,6 +1325,8 @@ func _warp_draw() -> void:
 func show_summary(now: Dictionary, was: Dictionary) -> void:
 	var v := _cover(11)
 	_title(v, "Dive done")
+	if now.get("record", false):
+		v.add_child(lbl("New best depth!", 18, GOLD, 600, HORIZONTAL_ALIGNMENT_CENTER))
 	var card := vbox(8)
 	for e in [["Depth", "depth", "%s m"], ["Rocks broken", "rocks", "%s"], ["Bolts", "bolts", "%s"], ["Boost", "boost", "+%s%%"]]:
 		var a := float(now.get(e[1], -1))
@@ -1385,7 +1455,37 @@ func show_move(as_code := false) -> void:
 	v.add_child(go("Close", "", func(): m.open_screen(4), true, true))
 
 ## draws the perk pictures ahead of time, one a frame, so the first pop-ups do not stutter
+const BLUR := """shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;
+void fragment() {
+	vec2 px = SCREEN_PIXEL_SIZE * 7.0;
+	vec3 c = textureLod(screen, SCREEN_UV, 2.6).rgb * 0.36;
+	c += textureLod(screen, SCREEN_UV + px, 2.6).rgb * 0.16;
+	c += textureLod(screen, SCREEN_UV - px, 2.6).rgb * 0.16;
+	c += textureLod(screen, SCREEN_UV + vec2(px.x, -px.y), 2.6).rgb * 0.16;
+	c += textureLod(screen, SCREEN_UV - vec2(px.x, -px.y), 2.6).rgb * 0.16;
+	COLOR = vec4(mix(c, vec3(0.05, 0.03, 0.06), 0.62), 1.0);
+}"""
+var blur_mat: ShaderMaterial
+
+## a soft, darkened copy of whatever is behind it
+func _blur() -> ColorRect:
+	if blur_mat == null:
+		blur_mat = ShaderMaterial.new()
+		blur_mat.shader = Shader.new()
+		blur_mat.shader.code = BLUR
+	var r := ColorRect.new()
+	r.material = blur_mat
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
 func _warm() -> void:
+	var first := _blur()  # drawn once at the start, so the first perk pop-up does not stall on it
+	add_child(first)
+	at(first, 0, 0, 1, 1)
+	for i in 3:
+		await m.get_tree().process_frame
+	first.queue_free()
 	for d in Data.DECK + Data.REPEAT:
 		await m.get_tree().process_frame
 		icon(data.deck[{"power": "big", "riches": "gold", "cache": "over"}.get(d[0], d[0])], Data.RAR[d[3]][1], 52, 3.4).free()
@@ -1461,10 +1561,12 @@ func show_news() -> void:
 # ---- perk choice ----
 func show_pick(options: Array) -> void:
 	hide_pick()
-	pick = panel(box(Color("0b060bcc"), 0))
+	pick = panel(box(Color(0, 0, 0, 0), 0))
 	pick.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(pick)
 	at(pick, 0, 0, WD, HT)
+	var back := _blur()
+	pick.add_child(at(back, 0, 0, WD, HT))
 	var v := vbox(14)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	pick.add_child(at(v, 9, 0, 342, HT))

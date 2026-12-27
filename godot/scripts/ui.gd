@@ -1113,7 +1113,7 @@ func _boss_log(v: VBoxContainer, scroll: int) -> void:
 			found += 1
 	v.add_child(_header("Boss log", lbl("%d of %d beaten" % [found, Data.BOSSES.size()], 15, Color("ff9adb"), 600)))
 	v.add_child(_award_tabs())
-	v.add_child(lbl("One waits every %d m, in this order, then they come round again, tougher. Beat one 5, 15 and 30 times for a skill point each." % Sim.BOSS_EVERY, 13, SOFT, 400, 0, true))
+	v.add_child(lbl("One waits every %d m, in this order, then they come round again, tougher. Beat one 5, 15 and 30 times for a skill point each. The glowing patch is its weak spot: aim there for 1.5x laser damage." % Sim.BOSS_EVERY, 13, SOFT, 400, 0, true))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL

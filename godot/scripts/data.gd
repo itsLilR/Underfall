@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.11.4"
-const NEWS := ["Boss name, clock and health sit in a bar at the top", "A booster flame on the drill, blue in overdrive", "Blur behind perk cards and the pause screen, which now lists your perks", "New best depth on Dive done, and soft edges on the skill tree"]
+const VER := "2.11.5"
+const NEWS := ["Bosses have a weak spot: aim at the glowing patch for 1.5x laser damage"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

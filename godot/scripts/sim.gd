@@ -23,6 +23,8 @@ const FRENZY := 600       # ticks each power-up lasts
 const SWARM := 720
 const STOP := 720
 const FRENZY_X := 2.5     # all damage during Frenzy
+const WEAK := 1.5          # laser damage while your aim runs through the glowing patch
+const WEAK_REACH := 90.0   # how far past the first block it stops on the aim still counts
 const BANG_BOSS := 0.45   # share of a boss's health Big bang takes, on any difficulty
 const BANG_R := 17        # and the radius, in metres, of the circle of rock it clears under the drill
 const BOSS_EVERY := 500  # metres between boss rocks
@@ -67,6 +69,9 @@ var boss_hp := 0.0
 var boss_t := 0          # ticks this fight has run; -1 if it began before fights were timed
 var boss_hot := false     # a laser is on the creature
 var stream_on := false    # one of the steady beams is stopping on it
+var boss_weak := false   # your aim is running through its glowing patch
+var stream_weak := false
+var tap_weak := 0
 var tap_on := 0           # ticks a tapped beam that struck it is still showing
 var cap = null            # the capsule in the air: {kind, t, x}
 var cap_in := 75.0        # real seconds of digging until the next one
@@ -541,21 +546,49 @@ func _shape() -> void:
 	_box = Rect2(_mid - size / 2.0, size)
 
 ## whether a point is on one of the blocks the creature is drawn with
-func boss_touch(p: Vector2) -> bool:
+## the block of the creature's picture under a point, whether or not anything is drawn there
+func boss_cell(p: Vector2) -> Vector2i:
 	_shape()
-	if not _box.has_point(p):  # nothing to check: keeps the beams cheap
-		return false
 	var art: Array = Data.BOSSES[_kind].art
 	var w: int = art[0].length()
 	var at := ((p - _mid) / Data.BOSS_PIX + Vector2(w, art.size()) / 2.0).floor()
 	var x := int(at.x)
 	var y := int(at.y) - boss_dy(_kind, w - 1 - x if _flip else x, w, _anim)
 	if y < 0 or y >= art.size():
-		return false
+		return Vector2i(-99, -99)
 	x -= boss_dx(_kind, y, _anim)
 	if _flip:
 		x = w - 1 - x
-	return x >= 0 and x < w and art[y][x] != "."
+	return Vector2i(x, y)
+
+func boss_touch(p: Vector2) -> bool:
+	_shape()
+	if not _box.has_point(p):  # nothing to check: keeps the beams cheap
+		return false
+	var at := boss_cell(p)
+	var art: Array = Data.BOSSES[_kind].art
+	return at.y >= 0 and at.x >= 0 and at.x < art[0].length() and art[at.y][at.x] != "."
+
+## on the glowing patch, or the block beside it that its halo covers
+func weak_at(p: Vector2) -> bool:
+	var at := boss_cell(p)
+	for c in Data.BOSSES[_kind].core:
+		if maxi(absi(c.x - at.x), absi(c.y - at.y)) <= 1:
+			return true
+	return false
+
+## does a beam that stopped on the creature point on through its glowing patch?
+func weak_line(e: Dictionary) -> bool:
+	if boss_at == 0 or warping or not e.has("boss"):
+		return false
+	var from_ := Vector2(e.x, e.y)
+	var dir := Vector2(e.ux, e.uy)
+	var s := 0.0
+	while s <= WEAK_REACH:
+		if weak_at(from_ + dir * s):
+			return true
+		s += 2.0
+	return false
 
 ## a laser stops at the first block of the creature in its way
 func boss_cut(from_: Vector2, e: Dictionary) -> Dictionary:
@@ -632,10 +665,13 @@ func _boss_tick() -> void:
 	# the laser counts in full only when you aim or tap it there
 	boss_aimed = tap_on > 0 or (stream_on and held != null)
 	boss_hot = stream_on or tap_on > 0
+	# only your own aim finds the weak spot: auto play never gets the bonus
+	boss_weak = tap_weak > 0 or (stream_weak and held != null)
 	tap_on = maxi(0, tap_on - 1)
+	tap_weak = maxi(0, tap_weak - 1)
 	var full := boss_max(boss_at)
 	if boss_hot:
-		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0 * (1.0 if boss_aimed else SWEEP_SHARE), 0)
+		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0 * (1.0 if boss_aimed else SWEEP_SHARE) * (WEAK if boss_weak else 1.0), 0)
 	var every := 30 if n("storm") else 45
 	if tick % every == 0:
 		var mid := boss_spot()
@@ -682,7 +718,12 @@ func _hit_text(amount: float, col: Color, big := false) -> void:
 ## hits are grouped into short bursts, so fast lasers do not flood the screen
 func _show_hits() -> void:
 	for k in 6:
+		var before := hit_n
 		_hit_text(hurt[k], Color(HIT_COL[k]))
+		if k == 0 and boss_weak and hit_n > before:  # the laser's number says so
+			hits[-1].s = "Weak! " + hits[-1].s
+			hits[-1].c = Color("fff27a")
+			hits[-1].hot = true
 		hurt[k] = 0.0
 
 ## a blast or a falling chunk that reaches it: capped, or a collapse would end the fight at once
@@ -1170,6 +1211,8 @@ func fire(x: float, y: float) -> void:
 		var e := boss_cut(Vector2(ship.x - h.uy * o, ship.y + h.ux * o), meet(h, o))
 		if e.has("boss"):
 			tap_on = 16
+			if weak_line(e):
+				tap_weak = 16
 		beams.append({"x": e.x, "y": e.y, "l": 16, "w": 8.0, "o": e.o})
 		hit(e, 1)
 		if pc(0, 1):
@@ -1310,6 +1353,7 @@ func bore() -> void:
 			turn(h.ux, h.uy, 0.14, 0.12)
 	stream.resize(k)
 	stream_on = false
+	stream_weak = false
 	for q in k:
 		var e: Dictionary = ends[q] if ends.size() else meet(h, lane(q, k))
 		var from_ := Vector2(ship.x - e.uy * e.o, ship.y + e.ux * e.o)
@@ -1322,6 +1366,8 @@ func bore() -> void:
 		if drawn.has("boss"):
 			stream[q] = {"x": drawn.x, "y": drawn.y, "o": e.o}
 			stream_on = true
+			if held != null and weak_line(drawn):
+				stream_weak = true
 		if tick % 6 == 0:
 			hit(e, (0.87 if sk("a4") else 0.58) * (AIMED * (1 + 0.1 * sk("b2")) * (1.4 if pc(1, 2) else 1.0) if held != null else 1.0))
 	if (held != null or look != null) and tick % 12 == 0 and h.has("ux"):

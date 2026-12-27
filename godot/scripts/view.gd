@@ -479,11 +479,11 @@ func _creature(ci: CanvasItem, kind: int, at: Vector2) -> void:
 	var glow: Color = z.glow
 	for c in z.core:
 		var p: Vector2 = from_ + Vector2((w - 1 - c.x if flip else c.x) + 0.5, c.y + 0.5) * px
-		_block(ci, p, px * 2.0 + beat * 2.0, Color(glow.r, glow.g, glow.b, 0.25))
+		_block(ci, p, px * 2.0 + beat * (6.0 if sim.boss_weak else 3.0), Color(1, 0.95, 0.5, 0.5) if sim.boss_weak else Color(glow.r, glow.g, glow.b, 0.22 + 0.22 * beat))
 	for i in z.core.size():
 		var c: Vector2i = z.core[i]
 		var p: Vector2 = from_ + Vector2((w - 1 - c.x if flip else c.x) + 0.5, c.y + 0.5) * px
-		_block(ci, p, px, glow.lerp(Color.WHITE, beat * 0.5 if hot else 0.0))
+		_block(ci, p, px, glow.lerp(Color.WHITE, 0.55 + 0.45 * beat if sim.boss_weak else (beat * 0.5 if hot else 0.0)))
 		if i == z.core.size() / 2:
 			_block(ci, p, px * (0.6 + beat * 0.5), Color.WHITE)
 
@@ -519,10 +519,11 @@ func _boss_words(ci: CanvasItem) -> void:
 			var at := Vector2(x, _boss_top(kind, mid) - 15)
 			ci.draw_string_outline(font, at, Data.BOSSES[kind].name, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, 4, Color(0.08, 0.05, 0.08, 0.85))
 			ci.draw_string(font, at, Data.BOSSES[kind].name, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, Color("ffd6f1"))
-		if fighting and not sim.boss_aimed:
+		if fighting:
 			var hint := Vector2(x, mid.y + 64)
-			ci.draw_string_outline(font, hint, "Aim at it for full damage", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
-			ci.draw_string(font, hint, "Aim at it for full damage", HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
+			var words := "Weak spot! x1.5" if sim.boss_weak else ("Aim at the glow for x1.5" if sim.boss_aimed else "Aim at it for full damage")
+			ci.draw_string_outline(font, hint, words, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
+			ci.draw_string(font, hint, words, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color("fff27a") if sim.boss_weak else Color.WHITE)
 
 ## the power-up floating down, blinking when it is nearly gone
 func _capsule(ci: CanvasItem) -> void:

@@ -230,7 +230,7 @@ func _make_sprites() -> void:
 					img.set_pixel(x, y, pal[m[y][x]])
 		drone.append(ImageTexture.create_from_image(img))
 
-const TWIN_X := 8.5  # how far each Twin bit tip sits from the middle, in the pod's own units
+const TWIN_X := 13.5  # how far each Twin bit tip sits from the middle, in the pod's own units
 
 var flame_from := Vector2.ZERO  # where the pod was last frame
 var flame_push := 0.0           # 0 hovering to 1 diving hard
@@ -277,10 +277,10 @@ func _ship_tex(step: int) -> Texture2D:
 	var tips: Array
 	if int(sim.gear.eq[0]) == 3:
 		tips = []  # nothing between the two bits: the sky shows through
-		for x0 in [-TWIN_X, TWIN_X]:
-			tips.append([_pts([x0 - 6, 8, x0 - 3, 21, x0, 31, x0 + 3, 21, x0 + 6, 8]), drill])
-			tips.append([_pts([x0 - 5, 13, x0, 16, x0 + 5, 12, x0 + 4.5, 15.5, x0, 19, x0 - 4.5, 16.5]), drill.darkened(0.45)])
-			tips.append([_pts([x0 - 3, 21, x0, 22.5, x0 + 3, 20, x0 + 2.5, 23, x0, 25.5, x0 - 2.5, 23.5]), drill.darkened(0.45)])
+		for side in [-1.0, 1.0]:
+			tips.append([_lean(side, [-6, 8, -3, 21, 0, 31, 3, 21, 6, 8]), drill])
+			tips.append([_lean(side, [-5, 13, 0, 16, 5, 12, 4.5, 15.5, 0, 19, -4.5, 16.5]), drill.darkened(0.45)])
+			tips.append([_lean(side, [-3, 21, 0, 22.5, 3, 20, 2.5, 23, 0, 25.5, -2.5, 23.5]), drill.darkened(0.45)])
 	else:
 		tips = [[_pts([-9.5, 8, -5, 22, 0, 30, 5, 22, 9.5, 8]), drill], [_pts([-8, 13, 0, 17, 8, 11, 8, 14, 0, 20, -7, 16]), drill.darkened(0.45)],
 			[_pts([-5, 21, 0, 23.5, 5, 19.5, 4, 22.5, 0, 26, -3.5, 24]), drill.darkened(0.45)]]
@@ -312,6 +312,14 @@ func _ship_tex(step: int) -> Texture2D:
 	var tex := ImageTexture.create_from_image(img)
 	ship_cache[key] = tex
 	return tex
+
+## one Twin bit: points given from its own middle line, which runs from under the collar out to its tip
+static func _lean(side: float, flat: Array) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in range(0, flat.size(), 2):
+		var y: float = flat[i + 1]
+		p.append(Vector2(side * lerpf(4.5, TWIN_X, (y - 8.0) / 23.0) + flat[i], y))
+	return p
 
 static func _circle(c: Vector2, r: float) -> PackedVector2Array:
 	var p := PackedVector2Array()
@@ -423,6 +431,36 @@ func _soft(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 		soft_dot.height = 64
 	ci.draw_texture_rect(soft_dot, Rect2(at - Vector2(r, r), Vector2(r, r) * 2), false, col)
 
+const FLARE := 40.0  # how far out from the tip a laser reaches its full width
+
+## a beam that starts as a point; "near" is how strong it already is right at the tip
+func _ray(ci: CanvasItem, from_: Vector2, to: Vector2, wide: float, col: Color, near: float) -> void:
+	var long := from_.distance_to(to)
+	if long < 2.0:
+		return
+	var d := (to - from_) / long
+	var side := Vector2(-d.y, d.x)
+	var tip := Color(col, col.a * near)
+	var mid := Color(col, col.a * lerpf(near, 1.0, 0.7))
+	# half widths along it: a point, most of the way out quickly, then full
+	var steps := [[0.0, minf(0.6, wide * 0.5), tip], [FLARE * 0.4, wide * 0.33, mid], [FLARE, wide * 0.5, col]]
+	for i in 3:
+		var a: Array = steps[i]
+		var b: Array = steps[i + 1] if i < 2 else [long, wide * 0.5, col]
+		if a[0] >= long:
+			break
+		var end := minf(b[0], long)
+		if end - a[0] < 0.5:
+			continue
+		var w: float = lerpf(a[1], b[1], (end - a[0]) / maxf(0.001, b[0] - a[0]))
+		var p: Vector2 = from_ + d * a[0]
+		var q := from_ + d * end
+		ci.draw_polygon(PackedVector2Array([p + side * a[1], q + side * w, q - side * w, p - side * a[1]]), PackedColorArray([a[2], b[2], b[2], a[2]]))
+	if wide < 6.0:  # smooth the sides of the bright core
+		var l1 := minf(FLARE, long)
+		for s in [-0.5, 0.5]:
+			ci.draw_polyline(PackedVector2Array([from_, from_ + d * l1 + side * wide * s * minf(1.0, l1 / FLARE), to + side * wide * s * minf(1.0, long / FLARE)]), Color(col, col.a * 0.5), 0.8, true)
+
 func _glow(ci: CanvasItem) -> void:
 	for s in sim.spark:
 		var col: Color = s.get("c", Color("ffd49a"))
@@ -437,9 +475,10 @@ func _glow(ci: CanvasItem) -> void:
 		var d := (z - a).normalized()
 		# the wide layers stop short so their square ends stay inside the soft glow
 		var hot: bool = sim.frenzy > 0  # Frenzy: the beams run red-hot
-		ci.draw_line(a, z - d * 11, Color8(255, 30, 20, 70) if hot else Color8(255, 140, 80, 33), 22 * u, true)
-		ci.draw_line(a, z - d * 6, Color8(255, 55, 35, 150) if hot else Color8(255, 180, 110, 82), 10 * u, true)
-		ci.draw_line(a, z, Color8(255, 170, 140, 240) if hot else Color8(255, 240, 214, 217), 3.6 * u, true)
+		_ray(ci, a, z - d * 11, 22 * u, Color8(255, 30, 20, 70) if hot else Color8(255, 140, 80, 33), 0.0)
+		_ray(ci, a, z - d * 6, 10 * u, Color8(255, 55, 35, 150) if hot else Color8(255, 180, 110, 82), 0.35)
+		_ray(ci, a, z, 3.6 * u, Color8(255, 170, 140, 240) if hot else Color8(255, 240, 214, 217), 1.0)
+		_soft(ci, a, 4.5 * u, Color8(255, 190, 150, 210) if hot else Color8(255, 236, 200, 190))  # the spark on the tip
 		_soft(ci, z, 19 * u, Color8(255, 60, 40, 220) if hot else Color8(255, 190, 120, 190))
 		_soft(ci, z, 7 * u, Color8(255, 190, 170, 240) if hot else Color8(255, 244, 224, 235))
 	for b in sim.beams:
@@ -449,7 +488,7 @@ func _glow(ci: CanvasItem) -> void:
 		var tint := Color(1, 0.3, 0.25) if sim.frenzy else Color.WHITE
 		for m in [[2.4, Color(1, 0.55, 0.27, k * 0.35) * tint], [1.0, Color(1, 0.84, 0.59, k) * tint], [0.4, Color(1, 1, 1, k)]]:
 			var wide: float = b.w * m[0] * (0.4 + k * 0.6)
-			ci.draw_line(a, z - (z - a).normalized() * minf(wide * 0.5, 10.0), m[1], wide, true)
+			_ray(ci, a, z - (z - a).normalized() * minf(wide * 0.5, 10.0), wide, m[1], 1.0 if m[0] < 1.0 else 0.2)
 		_soft(ci, z, 17, Color(1, 0.8, 0.55, k))
 	for b in sim.bolts:
 		var k := minf(1, b.l / 18.0) * 0.8
@@ -526,10 +565,6 @@ func _boss(ci: CanvasItem) -> void:
 		var fighting: bool = sim.boss_at == r0
 		var mid: Vector2 = sim.boss_spot() if fighting else Vector2(150, (r0 + Sim.BOSS_ROWS / 2.0) * CS)
 		_creature(ci, kind, mid)
-		var left: float = clampf(sim.boss_hp / sim.boss_max(r0), 0.0, 1.0) if fighting else 1.0
-		var bar := Rect2(mid.x - 34, _boss_top(kind, mid) - 9, 68, 6)
-		ci.draw_rect(bar.grow(2), Color(0.08, 0.05, 0.08, 0.85))
-		ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * left, bar.size.y)), Color("ff7ad0"))
 
 func _boss_top(kind: int, mid: Vector2) -> float:
 	return mid.y - Data.BOSSES[kind].art.size() * Data.BOSS_PIX / 2.0
@@ -649,25 +684,39 @@ func _title_card(ci: CanvasItem) -> void:
 	ci.draw_string(font, Vector2(-x, y + 49), "Plain ground" if good == "" else good.left(1).to_upper() + good.substr(1) + " here", HORIZONTAL_ALIGNMENT_CENTER, W, 15, Color(1, 1, 1, a))
 	ci.draw_string(font, Vector2(-x, y + 64), "+25 bolts", HORIZONTAL_ALIGNMENT_CENTER, W, 12, Color(1, 0.82, 0.54, a))
 
-## the fight's name, difficulty, clock and health, fixed above the ship
+## the fight's name, difficulty, clock and health, fixed above the ship, straight on the sky
 func _boss_bar(ci: CanvasItem) -> void:
 	var r0: int = sim.boss_at
 	if r0 == 0 or sim.warping:
 		return
-	var y: float = sim.cam + 80
-	ci.draw_rect(Rect2(24, y, 252, 27), Color(0.06, 0.035, 0.06, 0.92))
+	var y: float = sim.cam + 83
 	var line := Vector2(30, y + 13)
-	ci.draw_string(font, line, Data.BOSSES[Sim.beast(r0)].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ffd6f1"))
+	var who: String = Data.BOSSES[Sim.beast(r0)].name
+	_label(ci, line, who, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ffd6f1"))
 	if sim.boss_limit() >= 0:
 		var left := ceili(sim.boss_limit() / 60.0)
-		ci.draw_string(font, line, "%d s" % left, HORIZONTAL_ALIGNMENT_RIGHT, 240, 12, Color("ff6a5a") if left <= 10 else Color.WHITE)
+		_label(ci, line, "%d s" % left, HORIZONTAL_ALIGNMENT_RIGHT, 240, 12, Color("ff6a5a") if left <= 10 else Color.WHITE)
 		var hard := "%s +%d%% dmg" % [Sim.BOSS_HARDS[sim.boss_kind][0], roundi(sim.boss_bonus(r0) * 100)]
-		var after: float = font.get_string_size(Data.BOSSES[Sim.beast(r0)].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var after: float = font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		# centred in what is left between the name and the clock, so they never touch
-		ci.draw_string(font, line + Vector2(after, 0), hard, HORIZONTAL_ALIGNMENT_CENTER, 240 - after - 26, 11, [Color("bdf08a"), Color("ffb84d"), Color("ff6a5a")][sim.boss_kind])
+		_label(ci, line + Vector2(after, 0), hard, HORIZONTAL_ALIGNMENT_CENTER, 240 - after - 26, 11, [Color("bdf08a"), Color("ffb84d"), Color("ff6a5a")][sim.boss_kind])
 	var part := clampf(sim.boss_hp / sim.boss_max(r0), 0.0, 1.0)
-	ci.draw_rect(Rect2(30, y + 18, 240, 6), Color("3a2933"))
-	ci.draw_rect(Rect2(30, y + 18, 240 * part, 6), Color("ff7ad0"))
+	_pill(ci, Rect2(30, y + 18, 240, 5), Color(1, 1, 1, 0.16))
+	if part > 0.0:
+		_pill(ci, Rect2(30, y + 18, maxf(5.0, 240 * part), 5), Color("ff7ad0"))
+
+## words with a dark edge, readable over stars and lasers
+func _label(ci: CanvasItem, at: Vector2, words: String, side: HorizontalAlignment, wide: float, size: int, col: Color) -> void:
+	ci.draw_string_outline(font, at, words, side, wide, size, 4, Color(0.08, 0.05, 0.08, 0.85))
+	ci.draw_string(font, at, words, side, wide, size, col)
+
+var pill_box := StyleBoxFlat.new()
+
+## a bar with fully rounded ends
+func _pill(ci: CanvasItem, at: Rect2, col: Color) -> void:
+	pill_box.bg_color = col
+	pill_box.set_corner_radius_all(ceili(at.size.y / 2.0))
+	ci.draw_style_box(pill_box, at)
 
 func _floating(ci: CanvasItem) -> void:
 	var fight: bool = sim.boss_at > 0 and not sim.warping

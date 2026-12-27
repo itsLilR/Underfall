@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.11.6"
-const NEWS := ["A starry sky with twinkling and shooting stars", "Twin bit: nothing between the two tips, the sky shows through", "Boss name no longer runs into the difficulty"]
+const VER := "2.11.7"
+const NEWS := ["Twin bit: the tips open into a V, with the sky between them", "Lasers start as a point at the tip and swell out", "Cleaner boss bar with no box, and no second bar over the boss"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

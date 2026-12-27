@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.11.5"
-const NEWS := ["Bosses have a weak spot: aim at the glowing patch for 1.5x laser damage"]
+const VER := "2.11.6"
+const NEWS := ["A starry sky with twinkling and shooting stars", "Twin bit: nothing between the two tips, the sky shows through", "Boss name no longer runs into the difficulty"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

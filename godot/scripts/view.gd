@@ -276,8 +276,7 @@ func _ship_tex(step: int) -> Texture2D:
 	# the drill itself: one point, or the Twin bit's two, as the gear page draws them
 	var tips: Array
 	if int(sim.gear.eq[0]) == 3:
-		# a gold bridge fills the space between the two bits, so nothing dark shows there
-		tips = [[_pts([-4, 8, 4, 8, 8, 29, 0, 23, -8, 29]), drill.darkened(0.18)]]
+		tips = []  # nothing between the two bits: the sky shows through
 		for x0 in [-TWIN_X, TWIN_X]:
 			tips.append([_pts([x0 - 6, 8, x0 - 3, 21, x0, 31, x0 + 3, 21, x0 + 6, 8]), drill])
 			tips.append([_pts([x0 - 5, 13, x0, 16, x0 + 5, 12, x0 + 4.5, 15.5, x0, 19, x0 - 4.5, 16.5]), drill.darkened(0.45)])
@@ -321,15 +320,45 @@ static func _circle(c: Vector2, r: float) -> PackedVector2Array:
 	return p
 
 # ---- layers ----
+## a night sky: soft clouds of colour, three depths of twinkling stars and now and then a shooting one
 func _sky(ci: CanvasItem) -> void:
 	var hu: float = Data.LAYERS[posmod(sim.front / Data.LAY, 5)][1]
-	ci.draw_rect(Rect2(0, 0, W, H), Sim.hsl(hu, 0.36, 0.065))
-	var col := Sim.hsl(hu, 0.6, 0.75)
-	col.a = 0.35
-	for i in 46:
-		var z := 0.12 + Sim.hashf(i, 3, 1) * 0.3
-		var y := fposmod(Sim.hashf(i, 2, 1) * H - sim.cam * z, H)
-		ci.draw_rect(Rect2(Sim.hashf(i, 1, 1) * W, y, 1 + z * 3, 1 + z * 3), col)
+	ci.draw_rect(Rect2(0, 0, W, H), Sim.hsl(hu, 0.4, 0.055))
+	var now := Time.get_ticks_msec() / 1000.0  # real time, so x2 speed does not flicker the stars
+	for i in 7:  # the clouds drift past slowest of all
+		var at := Vector2(Sim.hashf(i, 11, 1) * W, fposmod(Sim.hashf(i, 12, 1) * (H + 300.0) - sim.cam * 0.05, H + 300.0) - 150.0)
+		var shade: float = [hu, 228.0, 275.0][i % 3]
+		_soft(ci, at, 70.0 + 70.0 * Sim.hashf(i, 13, 1), Color(Sim.hsl(shade, 0.75, 0.52), 0.12))
+	var tints := [Color.WHITE, Color("bcd4ff"), Color("ffe9b8"), Sim.hsl(hu, 0.8, 0.82)]
+	for i in 320:
+		var deep := 0 if i < 200 else (1 if i < 292 else 2)  # far dust, stars, the few bright ones
+		var z: float = [0.07, 0.15, 0.3][deep] * (0.8 + 0.4 * Sim.hashf(i, 3, 1))
+		var at := Vector2(floorf(Sim.hashf(i, 1, 1) * W), floorf(fposmod(Sim.hashf(i, 2, 1) * H - sim.cam * z, H)))
+		var wink := 0.5 + 0.5 * sin(now * (1.2 + 2.8 * Sim.hashf(i, 4, 1)) + TAU * Sim.hashf(i, 5, 1))
+		var col: Color = tints[int(Sim.hashf(i, 6, 1) * 4.0) % 4]
+		if deep == 0:
+			col.a = 0.18 + 0.35 * wink
+			ci.draw_rect(Rect2(at, Vector2.ONE), col)
+		elif deep == 1:
+			col.a = 0.25 + 0.65 * wink * wink
+			ci.draw_rect(Rect2(at, Vector2(2, 2)), col)
+		else:  # a bright one: a little cross that opens and closes
+			var arm := 1.0 + floorf(3.99 * wink * wink * wink)
+			_soft(ci, at + Vector2.ONE, 5.0 + 4.0 * wink, Color(col, 0.16 + 0.2 * wink))
+			ci.draw_rect(Rect2(at, Vector2(2, 2)), Color(col, 0.75 + 0.25 * wink))
+			var ray := Color(col, 0.35 + 0.4 * wink)
+			ci.draw_rect(Rect2(at.x - arm, at.y + 0.5, arm, 1), ray)
+			ci.draw_rect(Rect2(at.x + 2, at.y + 0.5, arm, 1), ray)
+			ci.draw_rect(Rect2(at.x + 0.5, at.y - arm, 1, arm), ray)
+			ci.draw_rect(Rect2(at.x + 0.5, at.y + 2, 1, arm), ray)
+	# a shooting star every few seconds
+	var turn := int(now / 7.0)
+	var run := fposmod(now, 7.0) / 0.8
+	if run < 1.0:
+		var way := -1.0 if Sim.hashf(turn, 21, 1) < 0.5 else 1.0
+		var head := Vector2(50.0 + 200.0 * Sim.hashf(turn, 22, 1), 70.0 + 260.0 * Sim.hashf(turn, 23, 1)) + Vector2(way, 0.45) * 130.0 * run
+		for k in 14:
+			ci.draw_rect(Rect2((head - Vector2(way, 0.45) * k * 2.4).floor(), Vector2(2, 2) if k < 3 else Vector2.ONE), Color(1, 1, 1, (1.0 - k / 14.0) * (1.0 - run)))
 
 func _spr(ci: CanvasItem, tex: Texture2D, x: float, y: float, size: float) -> void:
 	ci.draw_texture_rect(tex, Rect2(x - size / 2, y - size / 2, size, size), false)
@@ -633,7 +662,9 @@ func _boss_bar(ci: CanvasItem) -> void:
 		var left := ceili(sim.boss_limit() / 60.0)
 		ci.draw_string(font, line, "%d s" % left, HORIZONTAL_ALIGNMENT_RIGHT, 240, 12, Color("ff6a5a") if left <= 10 else Color.WHITE)
 		var hard := "%s +%d%% dmg" % [Sim.BOSS_HARDS[sim.boss_kind][0], roundi(sim.boss_bonus(r0) * 100)]
-		ci.draw_string(font, line, hard, HORIZONTAL_ALIGNMENT_CENTER, 240, 11, [Color("bdf08a"), Color("ffb84d"), Color("ff6a5a")][sim.boss_kind])
+		var after: float = font.get_string_size(Data.BOSSES[Sim.beast(r0)].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		# centred in what is left between the name and the clock, so they never touch
+		ci.draw_string(font, line + Vector2(after, 0), hard, HORIZONTAL_ALIGNMENT_CENTER, 240 - after - 26, 11, [Color("bdf08a"), Color("ffb84d"), Color("ff6a5a")][sim.boss_kind])
 	var part := clampf(sim.boss_hp / sim.boss_max(r0), 0.0, 1.0)
 	ci.draw_rect(Rect2(30, y + 18, 240, 6), Color("3a2933"))
 	ci.draw_rect(Rect2(30, y + 18, 240 * part, 6), Color("ff7ad0"))

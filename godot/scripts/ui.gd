@@ -415,8 +415,7 @@ func update_hud(delta: float) -> void:
 	gold_l.text = Data.fmt(sim.ore)
 	depth_l.text = "%d m" % sim.front
 	layer_l.text = Data.LAYERS[sim.layer % 5][0]
-	var full := 4.2 + (sim.n("over") + sim.pc(2, 3)) * 1.8
-	var od := clampf(sim.over / full / 100.0 if sim.over else float(sim.charge) / sim.cells_needed(), 0, 1)
+	var od := clampf(float(sim.over) / sim.over_full if sim.over else float(sim.charge) / sim.cells_needed(), 0, 1)
 	od_fill.size.x = 328 * od
 	od_fill.visible = od > 0.01
 	od_l.text = "Overdrive %d s, gold ×2" % ceili(sim.over * 0.0166 / sim.speed) if sim.over else ("Overdrive: %d of %d blue cells" % [sim.charge, sim.cells_needed()] if sim.charge else "")

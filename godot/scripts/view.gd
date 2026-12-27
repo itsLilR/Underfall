@@ -278,10 +278,10 @@ func _ship_tex(step: int) -> Texture2D:
 	if int(sim.gear.eq[0]) == 3:
 		tips = []  # nothing between the two bits: the sky shows through
 		for x0 in [-TWIN_X, TWIN_X]:  # as the gear page draws it: a square mount each, then a long narrow point
-			tips.append([_pts([x0 - 6.9, 8, x0 + 6.9, 8, x0 + 6.9, 19.5, x0 - 6.9, 19.5]), drill])
-			tips.append([_pts([x0 - 3.8, 12.5, x0 + 3.8, 12.5, x0 + 3.8, 16, x0 - 3.8, 16]), drill.darkened(0.55)])
-			tips.append([_pts([x0 - 5, 19.5, x0 - 2.8, 36, x0 + 2.8, 36, x0 + 5, 19.5]), drill])
-			tips.append([_pts([x0 - 2.3, 21.5, x0, 31, x0 + 2.3, 21.5]), drill.darkened(0.55)])
+			tips.append([_pts([x0 - 4.4, 8, x0 + 4.4, 8, x0 + 4.4, 17.5, x0 - 4.4, 17.5]), drill])
+			tips.append([_pts([x0 - 1.8, 12.5, x0 + 1.8, 12.5, x0 + 1.8, 15.5, x0 - 1.8, 15.5]), drill.darkened(0.55)])
+			tips.append([_pts([x0 - 3.3, 17.5, x0 - 2.8, 36, x0 + 2.8, 36, x0 + 3.3, 17.5]), drill])
+			tips.append([_pts([x0 - 1.4, 20, x0, 30, x0 + 1.4, 20]), drill.darkened(0.55)])
 	else:
 		tips = [[_pts([-9.5, 8, -5, 22, 0, 30, 5, 22, 9.5, 8]), drill], [_pts([-8, 13, 0, 17, 8, 11, 8, 14, 0, 20, -7, 16]), drill.darkened(0.45)],
 			[_pts([-5, 21, 0, 23.5, 5, 19.5, 4, 22.5, 0, 26, -3.5, 24]), drill.darkened(0.45)]]

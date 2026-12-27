@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.11.9"
-const NEWS := ["Twin bit redrawn to match the Gear page"]
+const VER := "2.11.10"
+const NEWS := ["Overdrive bar counts down straight away", "Twin bit: slimmer where it meets the drill"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

@@ -37,8 +37,8 @@ const BOSS_STRAY := 0.1   # and the most all of those together take in one fight
 const BOSS_OPEN := 9      # rows of rock cleared for the creature to move in
 const BOSS_TIME := 2700   # ticks to break it in: 45 s
 # each fight rolls how hard it is: [name, how often, least and most its health is multiplied by]
-const BOSS_HARDS := [["Normal", 0.6, 1.5, 2.05], ["Close call", 0.25, 2.2, 2.6], ["Enraged", 0.15, 2.7, 3.0]]
-const SWEEP_SHARE := 0.25  # what the laser does to a boss when it only sweeps across it
+const BOSS_HARDS := [["Normal", 0.6, 1.35, 1.85], ["Close call", 0.25, 2.2, 2.6], ["Enraged", 0.15, 2.7, 3.0]]
+const SWEEP_SHARE := 0.5   # what the laser does to a boss on auto, following it, against your own aim
 const GRUDGE := 0.15      # more damage against a boss for each time it has beaten you
 const GRUDGE_MAX := 5
 const LEVEL_EDGE := 0.01  # more damage against bosses for each perk level,
@@ -94,7 +94,7 @@ const QUICK := 750.0
 const BOOST := 25.0
 const PUSH := 150  # a dive that reaches full boost moves the hard rock this many metres down
 const FAST := 500  # metres a minute: no boost above this, and a new dive is warped past it
-const SLOW := 10  # metres a minute: full boost
+const SLOW := 15  # metres a minute: full boost
 const MARKS := 19  # a depth mark every 10 s, so the speed is averaged over 3 minutes
 const PERCH := [Vector2(-30, -2), Vector2(30, -2), Vector2(-46, -18), Vector2(46, -18), Vector2(-22, -27), Vector2(22, -27), Vector2(-50, 8), Vector2(50, 8), Vector2(-10, -40), Vector2(10, -40)]
 
@@ -125,7 +125,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "snd": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -147,8 +147,6 @@ var lift := 1.0      # the run-up to the first boss: extra damage on rock, never
 var lift_from := 0   # where the drill was 10 s ago
 var beaten := false  # a boss has been broken this dive, so the run-up is over
 var ease_to := 0     # the depth the gentler stretch after it ends at
-var deal_us := 0     # when the perk pop-up began and how long its sound took, for the lag check
-var sound_us := 0
 var tally := PackedFloat64Array([0, 0, 0, 0, 0, 0])
 var by := 0
 
@@ -270,7 +268,7 @@ func mult(r: int) -> float:
 	return 0.7 * pow(1.0085, maxi(0, r - int(gear.push)))
 
 func tough(r: int) -> float:
-	return HP * pow(1.011, maxi(0, r - int(gear.push)))
+	return HP * pow(1.012, maxi(0, r - int(gear.push)))
 
 func raw(i: int) -> float:
 	return Data.GUNS[i].b * pow(1.26, guns[i] - 1) * pow(2.0, int(guns[i] / 10)) * deep_x()
@@ -293,10 +291,10 @@ static func points_at(m: int) -> int:
 	return int((sqrt(2025.0 + 20.0 * m) - 45.0) / 10.0)
 
 func lances(t := -1) -> int:
-	## 1 laser, or 2/4/6 with Twin laser (half each side); the Twin bit gear adds one
+	## 1 laser, or 2/4/6 with Twin laser (half each side). The Twin bit gear gives each of its two tips the same number: 2, or 4/6/8
 	if t < 0:
 		t = n("twin")
-	return (2 * t if t else 1) + pc(0, 3)
+	return 2 * (t + pc(0, 3)) if t else 1 + pc(0, 3)
 
 func drones() -> int:
 	return 2 + n("drone") + bay() + pc(2, 4) + (4 if swarm else 0)
@@ -444,59 +442,110 @@ func boss_max(r0: int) -> float:
 	return 10 * tough(r0) * (BOSS_C1 - BOSS_C0) * BOSS_ROWS * BOSS_TOUGH
 
 ## where the creature on the boss rock has got to: its weak spot, and the middle of it
-func boss_spot(back := 0) -> Vector2:
-	var t := (boss_t if boss_t >= 0 else tick) - back
-	var k := posmod(t, 240)
-	var dip := 22.0 * sin(PI * k / 40.0) if k < 40 else 0.0  # a sudden duck every few seconds
-	var r0 := boss_at if boss_at else (front + 2) / BOSS_EVERY * BOSS_EVERY
-	return Vector2(150.0 + 72.0 * sin(t * 0.018) + 16.0 * sin(t * 0.047), r0 * CS + BOSS_ROWS * CS * 0.45 + dip + 5.0 * sin(t * 0.07))
+## which creature waits at this depth
+static func beast(r0: int) -> int:
+	return posmod(r0 / BOSS_EVERY - 1, Data.BOSSES.size())
 
-## the middle of one of the worm's five body pieces, and how far its blocks reach
-func worm_at(i: int) -> Vector2:
-	return boss_spot(i * 22) + Vector2(0, sin(tick * 0.12 + i) * 4.0)
+## the depth of the boss being fought, or of the next one
+func _boss_r0() -> int:
+	return boss_at if boss_at else (front + 2) / BOSS_EVERY * BOSS_EVERY
 
-static func worm_reach(i: int) -> float:
-	return 22.0 - i * 2.4
+## its own clock, so Time stop freezes it
+func _boss_clock() -> int:
+	return boss_t if boss_t >= 0 else tick
+
+## a number from 0 to 1 that is always the same for the same step, for the moth's darting
+static func _spot(k: int, salt: float) -> float:
+	return fposmod(sin(k * 12.9898 + salt) * 43758.5453, 1.0)
+
+## where the creature is: each kind moves its own way
+func boss_spot() -> Vector2:
+	var t := _boss_clock()
+	var r0 := _boss_r0()
+	var top := r0 * CS
+	match beast(r0):
+		0:  # Shellback: dashes across, waits at the wall, scuttles back
+			var x := 150.0 + 80.0 * clampf(sin(t * 0.028) * 1.7, -1.0, 1.0)
+			return Vector2(x, top + 34.0 + (2.0 if (t / 6) % 2 else 0.0))
+		1:  # Fang wyrm: a long wave
+			return Vector2(150.0 + 58.0 * sin(t * 0.013), top + 34.0 + 15.0 * sin(t * 0.062))
+		2:  # Stone titan: lifts, steps, lands, stands
+			var f := fposmod(t / 80.0, 1.0)
+			var k := floori(t / 80.0)
+			var go := clampf(f / 0.6, 0.0, 1.0)
+			var a := (k + smoothstep(0.0, 1.0, go)) * 0.75
+			return Vector2(150.0 + 72.0 * sin(a), top + 40.0 - 12.0 * sin(PI * go))
+		3:  # Gloom moth: darts to a new spot, then hovers
+			var k := t / 70
+			var go := smoothstep(0.0, 1.0, clampf(fposmod(t, 70.0) / 22.0, 0.0, 1.0))
+			var from_ := Vector2(72.0 + 156.0 * _spot(k - 1, 1.0), top + 24.0 + 26.0 * _spot(k - 1, 2.0)) if k > 0 else Vector2(150.0, top + 36.0)
+			var to := Vector2(72.0 + 156.0 * _spot(k, 1.0), top + 24.0 + 26.0 * _spot(k, 2.0))
+			return from_.lerp(to, go) + Vector2(3.0 * sin(t * 0.31), 2.0 * sin(t * 0.47))
+	# Abyss jelly: one quick push upwards, then a slow sink
+	var ph := fposmod(t, 100.0) / 100.0
+	var y := 46.0 - 26.0 * smoothstep(0.0, 1.0, ph / 0.22) if ph < 0.22 else 20.0 + 26.0 * (ph - 0.22) / 0.78
+	return Vector2(150.0 + 62.0 * sin(t * 0.009), top + y)
+
+## the wyrm turns its head the way it is going
+func boss_flip() -> bool:
+	return beast(_boss_r0()) == 1 and cos(_boss_clock() * 0.013) > 0.0
+
+## blocks a row of the drawing is pushed sideways: walking legs, trailing tentacles
+static func boss_dx(kind: int, row: int, t: int) -> int:
+	if kind == 0 and row >= 13:
+		return 1 if ((t / 6) + row) % 2 else -1
+	if kind == 4 and row >= 9:
+		return roundi(sin(t * 0.09 + row * 0.7))
+	return 0
+
+## blocks a column of the drawing is pushed down: the wyrm's body, the titan's arms, the moth's wings
+static func boss_dy(kind: int, col: int, width: int, t: int) -> int:
+	var out := col - width / 2
+	if kind == 1 and col > 10:
+		return roundi(1.6 * sin(t * 0.12 - col * 0.35))
+	if kind == 2 and absi(out) > 8:
+		return roundi(sin(t * 0.08)) * signi(out)
+	if kind == 3 and absi(out) > 2:
+		return roundi(sin(t * 0.24) * (absi(out) - 2) / 3.5)
+	return 0
 
 var _mid := Vector2.ZERO
-var _segs := PackedVector2Array()
 var _box := Rect2()
+var _kind := 0
+var _flip := false
+var _anim := 0
 var _shaped := Vector3i(-1, -1, -1)
 
-## where the creature's parts are, worked out once a tick
+## where the creature is, worked out once a tick
 func _shape() -> void:
 	var now := Vector3i(tick, boss_t, boss_at)
 	if now == _shaped:
 		return
 	_shaped = now
 	_mid = boss_spot()
-	_segs = PackedVector2Array()
-	_box = Rect2(_mid - Vector2(48, 36), Vector2(96, 72))
-	if posmod(boss_at / BOSS_EVERY - 1, 3) == 1:
-		for i in range(1, 6):
-			var at := worm_at(i)
-			_segs.append(at)
-			_box = _box.merge(Rect2(at - Vector2(26, 26), Vector2(52, 52)))
+	_kind = beast(boss_at)
+	_flip = boss_flip()
+	_anim = _boss_clock()
+	var art: Array = Data.BOSSES[_kind].art
+	var size := Vector2(art[0].length() + 6, art.size() + 6) * Data.BOSS_PIX
+	_box = Rect2(_mid - size / 2.0, size)
 
 ## whether a point is on one of the blocks the creature is drawn with
 func boss_touch(p: Vector2) -> bool:
 	_shape()
 	if not _box.has_point(p):  # nothing to check: keeps the beams cheap
 		return false
-	var mid := _mid
-	var px := Data.BOSS_PIX
-	if absf(p.x - mid.x) <= px * 1.5 and absf(p.y - mid.y) <= px * 1.5:  # the core
-		return true
-	var kind := posmod(boss_at / BOSS_EVERY - 1, 3)
-	var art: Array = Data.BOSS_ART[kind]
-	var at := ((p - mid) / px + Vector2(art[0].length(), art.size()) / 2.0).floor()
-	if at.y >= 0 and at.y < art.size() and at.x >= 0 and at.x < art[0].length() and art[int(at.y)][int(at.x)] != ".":
-		return true
-	if kind == 1:  # the worm's body counts too
-		for i in range(1, 6):
-			if ((p - _segs[i - 1]) / px).round().length() * px <= worm_reach(i):
-				return true
-	return false
+	var art: Array = Data.BOSSES[_kind].art
+	var w: int = art[0].length()
+	var at := ((p - _mid) / Data.BOSS_PIX + Vector2(w, art.size()) / 2.0).floor()
+	var x := int(at.x)
+	var y := int(at.y) - boss_dy(_kind, w - 1 - x if _flip else x, w, _anim)
+	if y < 0 or y >= art.size():
+		return false
+	x -= boss_dx(_kind, y, _anim)
+	if _flip:
+		x = w - 1 - x
+	return x >= 0 and x < w and art[y][x] != "."
 
 ## a laser stops at the first block of the creature in its way
 func boss_cut(from_: Vector2, e: Dictionary) -> Dictionary:
@@ -538,6 +587,8 @@ func _boss_tick() -> void:
 		return
 	if boss_t >= 0 and stop == 0:  # Time stop holds the clock and the creature
 		boss_t += 1
+		if beast(boss_at) == 2 and boss_t % 80 == 48:
+			shake = maxi(shake, 5)
 	# the laser counts in full only when you aim or tap it there
 	boss_aimed = tap_on > 0 or (stream_on and held != null)
 	boss_hot = stream_on or tap_on > 0
@@ -556,7 +607,7 @@ func _boss_tick() -> void:
 		_show_hits()
 	if boss_hp <= 0:
 		_boss_break(boss_at)
-	elif boss_t >= BOSS_TIME:
+	elif boss_t >= boss_time():
 		boss_lost = boss_at
 		cap = null
 		buzz.emit(300)
@@ -575,7 +626,7 @@ func _boss_hurt(amount: float, kind: int) -> void:
 	hurt[kind] += amount
 
 ## where numbers appear around the creature, in turn, so they do not pile up or cover its name
-const HIT_AT := [Vector2(-60, 2), Vector2(60, 2), Vector2(-32, 24), Vector2(32, 24), Vector2(-64, 46), Vector2(64, 46), Vector2(0, 46)]
+const HIT_AT := [Vector2(-70, -2), Vector2(70, -2), Vector2(-42, 36), Vector2(42, 36), Vector2(-74, 22), Vector2(74, 22), Vector2(0, 44)]
 
 func _hit_text(amount: float, col: Color, big := false) -> void:
 	if quiet or amount < 0.5:
@@ -602,13 +653,21 @@ func _boss_stray(kind: int) -> void:
 
 ## whether a blast this wide, centred here, reaches the creature
 func _boss_near(x: float, y: float, reach: float) -> bool:
-	return boss_at != 0 and Vector2(x, y).distance_to(boss_spot()) <= reach + 16.0
+	return boss_at != 0 and Vector2(x, y).distance_to(boss_spot()) <= reach + 26.0
 
 ## ticks left to beat the best time for this boss, or -1 when there is no clock
 func boss_limit() -> int:
 	if boss_at == 0 or boss_t < 0:
 		return -1
-	return maxi(0, BOSS_TIME - boss_t)
+	return maxi(0, boss_time() - boss_t)
+
+## ticks to break a boss in: the Boss clock skill adds a second a level
+func boss_time() -> int:
+	return BOSS_TIME + 60 * sk("k1")
+
+## ticks a timed power-up lasts: the Long power-ups skill adds a second a level
+func lasting(base: int) -> int:
+	return base + 60 * sk("k2")
 
 ## the extra damage earned by losing to this boss
 func grudge(r0: int) -> float:
@@ -636,6 +695,16 @@ func boss_edge() -> float:
 func _snapshot() -> Dictionary:
 	return {"ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
 
+## how often each creature has been beaten, the quickest fight and the deepest one
+func _log_boss(r0: int) -> void:
+	var key := str(beast(r0))
+	var e: Dictionary = gear.log.get(key, {"n": 0, "best": 0.0, "deep": 0})
+	e.n = int(e.n) + 1
+	e.deep = maxi(int(e.deep), r0)
+	if boss_t > 0 and (float(e.best) == 0.0 or boss_t / 60.0 < float(e.best)):
+		e.best = boss_t / 60.0
+	gear.log[key] = e
+
 func _boss_break(r0: int) -> void:
 	if not beaten:  # the first one this dive: a gentler run-up carries on a little past it
 		ease_to = r0 + EASE_PAST
@@ -644,6 +713,7 @@ func _boss_break(r0: int) -> void:
 	boss_hot = false
 	var at := boss_spot()  # read before the fight is put away
 	var won := boss_kind > 0  # a hard one beaten
+	_log_boss(r0)
 	stop = 0
 	gear.grudge.erase(str(r0))
 	gear.after[str(r0)] = _snapshot()
@@ -724,8 +794,8 @@ func use_cap() -> void:
 	if boss_at:
 		boss_pow = true
 	match k:
-		0: frenzy = FRENZY
-		1: swarm = SWARM
+		0: frenzy = lasting(FRENZY)
+		1: swarm = lasting(SWARM)
 		2:
 			if boss_at:
 				var mid := boss_spot()
@@ -738,7 +808,7 @@ func use_cap() -> void:
 				_play(130, 0.34, 0.14, "sine", 55)
 			else:
 				_big_bang()
-		3: stop = STOP
+		3: stop = lasting(STOP)
 	banner = 90
 	banner_text = Data.POWERS[k][0]
 	note = Data.POWERS[k][1]
@@ -879,7 +949,12 @@ func meet(e: Dictionary, o: float) -> Dictionary:
 	var at := cell(x, y)
 	return {"x": x, "y": y, "c": at.x, "r": at.y, "ux": e.ux, "uy": e.uy, "o": o}
 
-static func lane(q: int, k: int) -> float:
+## how far to the side of the drill's middle beam number q of k starts
+func lane(q: int, k: int) -> float:
+	if pc(0, 3) and k % 2 == 0:  # Twin bit: half the beams come out of each tip
+		var each := k / 2
+		var gap := minf(5.0, 10.0 / maxf(1, each - 1))  # narrow, so the two bundles stay apart
+		return (-11.0 if q < each else 11.0) + (q % each - (each - 1) / 2.0) * gap
 	return (q - (k - 1) / 2.0) * minf(17.0, 44.0 / maxf(1, k - 1))
 
 func jag(x1: float, y1: float, x2: float, y2: float) -> PackedVector2Array:
@@ -970,7 +1045,8 @@ func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vecto
 func hit(e: Dictionary, z: float) -> void:
 	if not e.has("c"):
 		return
-	z *= Data.BAL[0] * pow(1 + n("twin") + pc(0, 3), 0.95) / lances()
+	# with Twin laser the Twin bit counts as two levels of it, one for each tip
+	z *= Data.BAL[0] * pow(1 + n("twin") + pc(0, 3) * (2 if n("twin") else 1), 0.95) / lances()
 	if r_() < 0.05 * sk("b3"):
 		z *= 3
 		for i in 4:
@@ -1130,6 +1206,7 @@ func bore() -> void:
 		glide = from_ + to
 		held = Vector2(glide.x, glide.y - cam)
 	var at = {"x": held.x, "y": maxf(held.y + cam, ship.y + 24)} if held != null else look
+	var chase := at == null and boss_at > 0 and not warping
 	if on_stick:
 		pass
 	elif held != null:
@@ -1137,6 +1214,10 @@ func bore() -> void:
 		glide.y = maxf(glide.y, ship.y + 24)
 	elif at != null:
 		glide = Vector2(at.x, at.y)
+	elif chase:
+		var mid := boss_spot()
+		glide += (Vector2(mid.x, maxf(mid.y, ship.y + 24)) - glide).limit_length(DRAG_STEP)
+		glide.y = maxf(glide.y, ship.y + 24)  # it may start far above, as after loading a save
 	else:
 		var h := top_at(glide.x)
 		glide.x += side * (0.5 if h < front - 1 else (1.1 if h < front + 3 else 2.0))
@@ -1152,9 +1233,9 @@ func bore() -> void:
 	elif at == null:
 		want = 150 + (tx - 150) * 0.7
 	var k := lances()
-	var ends := fan(k) if k > 1 and at == null else []
+	var ends := fan(k) if k > 1 and at == null and not chase else []
 	var h: Dictionary = ends[floori(tick / 45.0) % k] if ends.size() else (ray(tx, ty) if held != null else aim_rock(ray(tx, ty)))
-	if (held != null or look != null) and boss_at and boss_touch(glide) and not ends.size():
+	if chase or ((held != null or look != null) and boss_at and boss_touch(glide) and not ends.size()):
 		var to := (Vector2(tx, ty) - Vector2(ship.x, ship.y)).normalized()
 		h = {"x": tx, "y": ty, "ux": to.x, "uy": to.y}
 	if ends.size() and not pinned:
@@ -1280,7 +1361,6 @@ func cache_bolts() -> int:
 	return 10 + front / 50
 
 func deal() -> void:
-	deal_us = Time.get_ticks_usec()
 	xp -= need()
 	var p := pool()
 	if p.is_empty():
@@ -1314,9 +1394,7 @@ func deal() -> void:
 	picking = true
 	pick_ms = QUICK if rush > 1.5 else PICK
 	held = null
-	var before := Time.get_ticks_usec()
 	_play(pit(11), 0.3, 0.1)
-	sound_us = Time.get_ticks_usec() - before
 	dealt.emit(o)
 
 func choose(k: String) -> void:
@@ -1531,7 +1609,7 @@ func _reset_dive() -> void:
 func perch(i: int) -> Vector2:
 	var k := i - (drones() - 4)
 	if swarm and k >= 0:  # the swarm's own drones circle outside the usual ones, flying out as they arrive
-		var out := minf(1.0, (SWARM - swarm) / 24.0)
+		var out := minf(1.0, (lasting(SWARM) - swarm) / 24.0)
 		var a := tick * 0.045 + k * TAU / 4
 		return Vector2(clampf(ship.x + cos(a) * 72 * out, 12, 288), ship.y - 4 + sin(a) * 40 * out)
 	var d: Vector2 = PERCH[i % PERCH.size()]
@@ -1985,6 +2063,8 @@ func from_save(q: Dictionary) -> void:
 	count_stars()
 	for k in ["lv", "eq", "own"]:
 		gear[k] = gear[k].map(func(v): return int(v))
+	if not q.has("gc"):  # saved before 2.10.0, when high gear levels cost far more
+		gear.parts = Meta.convert_bolts(gear.lv, float(gear.parts))
 	var was = q.get("dive")
 	if was is Dictionary and was.get("g", []).size() == 4:
 		seed_ = int(was.seed)

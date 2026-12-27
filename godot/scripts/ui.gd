@@ -56,6 +56,7 @@ var view_k := 0
 var tv := "b1"
 var show_picked := false  # the next tree page scrolls to the picked skill
 var scroll_was := 0
+var award_tab := 0     # the Awards page: 0 achievements, 1 boss log
 var sure := false
 var refresh_screen: Callable
 var live_key := ""
@@ -823,7 +824,7 @@ func show_tree() -> void:
 	web.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	web.mouse_filter = Control.MOUSE_FILTER_PASS
 	sc.add_child(web)
-	sc.resized.connect(func(): web.custom_minimum_size.y = maxf(500, sc.size.y * 1.2))
+	sc.resized.connect(func(): web.custom_minimum_size.y = maxf(570, sc.size.y * 1.37))
 	screen.set_meta("tree", sc)
 	var tree: Dictionary = data.tree
 	var place := func():
@@ -832,7 +833,7 @@ func show_tree() -> void:
 			c.queue_free()
 		web.lines.clear()
 		var sz := web.size
-		var pos := func(k: String) -> Vector2: return Vector2(tree[k].x / 100.0 * sz.x, tree[k].y / 121.0 * sz.y)
+		var pos := func(k: String) -> Vector2: return Vector2(tree[k].x / 100.0 * sz.x, tree[k].y / 138.0 * sz.y)
 		for k in Data.TREE:
 			for u in Data.TREE[k].up:
 				var on := sim.sk(u) > 0
@@ -983,11 +984,15 @@ func _reset() -> void:
 # ---- awards ----
 func show_awards(keep_scroll := -1) -> void:
 	var old := 0
-	if screen and screen.has_meta("sc"):
+	if screen and screen.has_meta("sc") and screen.get_meta("tab") == award_tab:
 		old = screen.get_meta("sc").scroll_vertical
 	var v := _sheet(9)
+	if award_tab == 1:
+		_boss_log(v, old if keep_scroll < 0 else keep_scroll)
+		return
 	var stars := sim.stars
 	v.add_child(_header("Achievements", lbl("%d star%s" % [stars, "" if stars == 1 else "s"], 15, Color("ffd35c"), 600)))
+	v.add_child(_award_tabs())
 	v.add_child(lbl("Each star adds 1%% gold for good%s." % (": +%d%% now" % stars if stars else ""), 13, SOFT, 400, 0, true))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -997,6 +1002,7 @@ func show_awards(keep_scroll := -1) -> void:
 	sc.add_child(list)
 	v.add_child(sc)
 	screen.set_meta("sc", sc)
+	screen.set_meta("tab", 0)
 	var weight := {}
 	for k in Meta.feat_keys():
 		weight[k] = 9.0 if Meta.ready(sim, k) else (-1.0 if Meta.once(k) and Meta.got(sim, k) else Meta.progress(sim, k) / Meta.goal(k, Meta.got(sim, k)))
@@ -1012,6 +1018,85 @@ func show_awards(keep_scroll := -1) -> void:
 		show_awards(), any))
 	sc.set_deferred("scroll_vertical", old if keep_scroll < 0 else keep_scroll)
 	refresh_screen = show_awards
+
+## the two halves of the Awards page
+func _award_tabs() -> Control:
+	var h := hbox(4)
+	for i in 2:
+		var on := award_tab == i
+		var text := lbl(["Achievements", "Boss log"][i], 14, DARK if on else SOFT, 600, HORIZONTAL_ALIGNMENT_CENTER)
+		var b := button(box(Color("ffc77f") if on else PANEL, 10), func():
+			award_tab = i
+			show_awards(0), center(text))
+		b.custom_minimum_size.y = 38
+		h.add_child(grow(b))
+	return h
+
+## the five creatures: unlocked as they are beaten, with how you have done against each
+func _boss_log(v: VBoxContainer, scroll: int) -> void:
+	var found := 0
+	for k in Data.BOSSES.size():
+		if _beaten(k):
+			found += 1
+	v.add_child(_header("Boss log", lbl("%d of %d beaten" % [found, Data.BOSSES.size()], 15, Color("ff9adb"), 600)))
+	v.add_child(_award_tabs())
+	v.add_child(lbl("One waits every %d m, in this order, then they come round again, tougher." % Sim.BOSS_EVERY, 13, SOFT, 400, 0, true))
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var list := vbox(7)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(list)
+	v.add_child(sc)
+	screen.set_meta("sc", sc)
+	screen.set_meta("tab", 1)
+	for k in Data.BOSSES.size():
+		list.add_child(_boss_card(k))
+	sc.set_deferred("scroll_vertical", scroll)
+	refresh_screen = show_awards
+
+## beaten since the log began, or broken before it did (the depths are the same)
+func _beaten(k: int) -> bool:
+	return sim.gear.log.has(str(k)) or int(sim.gear.boss_best) >= (k + 1) * Sim.BOSS_EVERY
+
+func _boss_card(k: int) -> Control:
+	var z: Dictionary = Data.BOSSES[k]
+	var won := _beaten(k)
+	var art := PanelContainer.new()
+	art.add_theme_stylebox_override("panel", box(PANEL, 15, Color(0, 0, 0, 0), 0, Vector4(10, 10, 10, 10)))
+	art.mouse_filter = Control.MOUSE_FILTER_PASS
+	var row := hbox(12)
+	var frame := panel(box(Color("140e14"), 11))
+	frame.custom_minimum_size = Vector2(100, 76)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var pic := TextureRect.new()
+	pic.texture = ImageTexture.create_from_image(Data.boss_image(k, null if won else Color("4a3743")))
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# whole multiples of a pixel, so the blocks stay square
+	var size := Vector2(pic.texture.get_size())
+	var n := maxf(1.0, floorf(minf(92.0 / size.x, 68.0 / size.y)))
+	frame.add_child(at(pic, (100 - size.x * n) / 2, (76 - size.y * n) / 2, size.x * n, size.y * n))
+	var mid := vbox(1)
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	var first := (k + 1) * Sim.BOSS_EVERY
+	var lines: Array = [lbl(z.name if won else "???", 16, INK if won else SOFT, 600)]
+	if won:
+		lines.append(lbl(z.move, 13, SOFT, 400, 0, true))
+		var e: Dictionary = sim.gear.log.get(str(k), {})
+		if e.is_empty():
+			lines.append(lbl("Beaten before the log began", 13, INK, 400, 0, true))
+		else:
+			lines.append(lbl("Beaten %d time%s, best %.1f s" % [int(e.n), "" if int(e.n) == 1 else "s", float(e.best)], 13, GREEN, 600, 0, true))
+			lines.append(lbl("Deepest: %d m" % int(e.deep), 13, INK, 400, 0, true))
+	else:
+		lines.append(lbl("Waits at %d m" % first, 13, SOFT, 400, 0, true))
+	add(mid, lines)
+	add(row, [frame, grow(mid)])
+	art.add_child(row)
+	return art
 
 func _award(k: String) -> Control:
 	var z: Dictionary = data.feats[k]
@@ -1365,8 +1450,6 @@ func show_news() -> void:
 	v.add_child(go("OK", "", func(): m.seen_news()))
 
 # ---- perk choice ----
-var pick_time: Label = null
-
 func show_pick(options: Array) -> void:
 	hide_pick()
 	pick = panel(box(Color("0b060bcc"), 0))
@@ -1403,12 +1486,6 @@ func show_pick(options: Array) -> void:
 	v.add_child(row)
 	if sim.gear.pick:
 		v.add_child(lbl("Auto pick: %s. Tap another perk to change it." % sim.prio()[0], 14, INK, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
-	pick_time = lbl(" ", 12, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER)
-	v.add_child(pick_time)
-
-func pick_timing(lag: Dictionary, after: int, usual: int) -> void:
-	if pick and pick_time and lag:
-		pick_time.text = "Lag check (ms): before %d, sound %d, cards %d\ndraw %d, after %d, usual %d" % [roundi(lag.before), roundi(lag.sound), roundi(lag.cards), roundi(lag.draw), after, usual]
 
 func pick_progress(p: float) -> void:
 	if pick_fill:

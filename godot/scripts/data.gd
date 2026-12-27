@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.9.9"
-const NEWS := ["Rock hardens half as fast, so you dig much deeper", "Ore value grows more slowly to match"]
+const VER := "2.10.0"
+const NEWS := ["Five new bosses, each moving its own way", "A boss log on the Awards page", "Two new skills: Boss clock and Long power-ups", "Twin bit: two drill tips, more beams", "Gear costs far less past level 30", "Your laser follows the boss on auto"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -11,48 +11,118 @@ const C := 34
 # the creatures at every 500 m: one letter a pixel, "." is clear
 const BOSS_PIX := 4.0
 const CRAB := [
-	"..cc...........cc..",
-	".cwcc.........ccwc.",
-	".cc.c...ccc...c.cc.",
-	"..cc...cwwwc...cc..",
-	"...dd.ddddddd.dd...",
-	"....ddppppppppdd...",
-	"...dpppp...ppppd...",
-	"..dpppp.....ppppd..",
-	"..dppppp...pppppd..",
-	"...ddpppppppppdd...",
-	"..dd.ddddddddd.dd..",
-	".dd..d.......d..dd.",
+	"..rrr.................rrr..",
+	".rr..r...............r..rr.",
+	"rr..r.................r..rr",
+	"rrr.rr...ww.....ww...rr.rrr",
+	"rrrrrr...wk.....kw...rrrrrr",
+	".rRRRr....r.....r....rRRRr.",
+	"..RRR.....r.....r.....RRR..",
+	"...RR..rrrrrrrrrrrrr..RR...",
+	"....RRrrlllllllllllrrRR....",
+	".....rrlllllllllllllrr.....",
+	"...RRrrrrrrrrrrrrrrrrrRR...",
+	"..R..rrrrrrrrrrrrrrrrr..R..",
+	".R..R.RRRRRRRRRRRRRRR.R..R.",
+	"R..R..R...R.....R...R..R..R",
+	"..R..R...R.......R...R..R..",
 ]
-const WORM := [
-	".....ddddddd.....",
-	"...ddoooooooodd..",
-	"..dooyooooooyood.",
-	".dooywoooooooyood",
-	".doooo.....ooooOd",
-	".dooo.......oooOd",
-	".dooo.......oooOd",
-	".doooo.....ooooOd",
-	".dOooooooooooooOd",
-	"..dOOoooooooOOOd.",
-	"...ddOOOOOOOOdd..",
-	".....dttdttdd....",
+const WYRM := [
+	"....hh........................",
+	".....hh........f..............",
+	"....gggg......fff.............",
+	"..gggggggg...ggggg............",
+	".ggkygggggg.ggggggg......f....",
+	"ggggggggggggggggggggg...fff...",
+	"gtgtgtgggggggGGGggggg..ggggg..",
+	"........ggggGG..GGgggggggggg..",
+	"........gggGG....GGggggggggg..",
+	"gtgtgtggggG.......GGGGGG.Gggg.",
+	".ggggggggG.........GGGG...Ggg.",
+	"..GGGGGGG..................Gg.",
+	"...........................G..",
 ]
-const EYE := [
-	".....ggggggg.....",
-	"...ggssssssssgg..",
-	"..gssswwwwwsssg..",
-	".gsswwwwwwwwwssg.",
-	"gsswwwiiiiiwwwssg",
-	"gswwwii...iiwwwsg",
-	"gswwwii...iiwwwsg",
-	"gsswwwiiiiiwwwssg",
-	".gsswwwwwwwwwssg.",
-	"..gssswwwwwsssg..",
-	"...ggssssssssgg..",
-	".....ggggggg.....",
+const TITAN := [
+	".........sssssss.........",
+	"........sSSSSSSSs........",
+	"........sSooSooSs........",
+	"...ssss.sSSSSSSSs.ssss...",
+	".ssSSSSsssSSSSSsssSSSSss.",
+	"sSSSSSSsSSSSSSSSSsSSSSSSs",
+	"sSSS.SSsSSSSSSSSSsSS.SSSs",
+	"sSS...sSSSSSSSSSSSs...SSs",
+	"sSS...sSSSSSSSSSSSs...SSs",
+	"sSSs...sSSSSSSSSSs...sSSs",
+	"SSSSs..sSSsssssSSs..sSSSS",
+	"SSSSS..sSSs...sSSs..SSSSS",
+	".SSS...sSSs...sSSs...SSS.",
+	"......sSSSs...sSSSs......",
 ]
-const BOSS_ART := [CRAB, WORM, EYE]
+const MOTH := [
+	"........p.........p........",
+	".........p.......p.........",
+	"pppp......p.....p......pppp",
+	"pPPPpp.....p.m.p.....ppPPPp",
+	"pPyyPPpp...mmmmm...ppPPyyPp",
+	"pPyyPPPPpp.mkmkm.ppPPPPyyPp",
+	".pPPPPPPPPpmmmmmpPPPPPPPPp.",
+	"..pPPPPPPPPpmmmpPPPPPPPPp..",
+	"...pppPPPPPpmmmpPPPPPppp...",
+	"....pPPPPpp.mmm.ppPPPPp....",
+	"...pPPyPPp..mmm..pPPyPPp...",
+	"...pPPPPp...mmm...pPPPPp...",
+	"....pppp.....m.....pppp....",
+]
+const JELLY := [
+	".......ccccccc.......",
+	".....ccCCCCCCCcc.....",
+	"...ccCCCCCCCCCCCcc...",
+	"..cCCwwCCCCCCCwwCCc..",
+	".cCCwwCCCCCCCCCwwCCc.",
+	".cCCCCCCCCCCCCCCCCCc.",
+	"cCCCCCCCCCCCCCCCCCCCc",
+	"cCCCkkCCCCCCCCCkkCCCc",
+	"ccccccccccccccccccccc",
+	".c..c..c..c..c..c..c.",
+	".c..c..c..c..c..c..c.",
+	"..c..c..c...c..c..c..",
+	"..c..c..c...c..c..c..",
+	".c..c..c.....c..c..c.",
+	".c.....c.....c.....c.",
+]
+## one every 500 m, in this order, then round again. "core" lists the blocks of the weak spot
+const BOSSES := [
+	{"name": "Shellback", "move": "Scuttles and dashes from side to side", "art": CRAB,
+		"ink": {"r": Color("e8553d"), "R": Color("9c2f2a"), "l": Color("ff8f66"), "w": Color("ffffff"), "k": Color("14101a")},
+		"core": [Vector2i(11, 10), Vector2i(12, 10), Vector2i(13, 10), Vector2i(14, 10), Vector2i(15, 10), Vector2i(12, 11), Vector2i(13, 11), Vector2i(14, 11)], "glow": Color("ff4fd8")},
+	{"name": "Fang wyrm", "move": "Snakes through the cave in a wide wave", "art": WYRM,
+		"ink": {"g": Color("4fbf5a"), "G": Color("24763b"), "h": Color("f1e3b0"), "f": Color("b8f06a"), "k": Color("14101a"), "y": Color("ffe14a"), "t": Color("fff6dc")},
+		"core": [Vector2i(8, 7), Vector2i(9, 7), Vector2i(8, 8), Vector2i(9, 8)], "glow": Color("ff8a3d")},
+	{"name": "Stone titan", "move": "Takes slow, stomping steps", "art": TITAN,
+		"ink": {"s": Color("a5a1b4"), "S": Color("6a6678"), "o": Color("ff9a2e")},
+		"core": [Vector2i(12, 5), Vector2i(11, 6), Vector2i(12, 6), Vector2i(13, 6), Vector2i(11, 7), Vector2i(12, 7), Vector2i(13, 7), Vector2i(12, 8), Vector2i(12, 9)], "glow": Color("ffb03a")},
+	{"name": "Gloom moth", "move": "Flutters, then darts somewhere else", "art": MOTH,
+		"ink": {"p": Color("8a4fd6"), "P": Color("b98cff"), "y": Color("ffd166"), "m": Color("6b4a86"), "k": Color("ffffff")},
+		"core": [Vector2i(13, 7), Vector2i(13, 8), Vector2i(13, 9), Vector2i(13, 10)], "glow": Color("ffd166")},
+	{"name": "Abyss jelly", "move": "Pulses up, then sinks slowly", "art": JELLY,
+		"ink": {"c": Color("3fb8e8"), "C": Color("8fe9ff"), "w": Color("ffffff"), "k": Color("14101a")},
+		"core": [Vector2i(10, 3), Vector2i(9, 4), Vector2i(10, 4), Vector2i(11, 4), Vector2i(8, 5), Vector2i(9, 5), Vector2i(10, 5), Vector2i(11, 5), Vector2i(12, 5)], "glow": Color("ff5ab4")},
+]
+
+## a creature as a picture, one pixel a block, for the boss log; "flat" paints it as a shadow
+static func boss_image(k: int, flat = null) -> Image:
+	var z: Dictionary = BOSSES[k]
+	var art: Array = z.art
+	var img := Image.create(art[0].length(), art.size(), false, Image.FORMAT_RGBA8)
+	for y in art.size():
+		for x in art[y].length():
+			var ink = z.ink.get(art[y][x])
+			if ink != null:
+				img.set_pixel(x, y, ink if flat == null else flat)
+	if flat == null:
+		for c in z.core:
+			img.set_pixel(c.x, c.y, z.glow)
+	return img
 
 const OX := -3.0
 
@@ -90,6 +160,7 @@ const TREE := {
 	"b5": {"m": 5, "up": ["b4"], "c": "T3"}, "s5": {"m": 5, "up": ["s4"], "c": "T3"},
 	"h5": {"m": 5, "up": ["h4"], "c": "T3"}, "a5": {"m": 5, "up": ["a4"], "c": "T3"},
 	"deep": {"m": 999999, "up": ["b4", "s4", "h4", "a4"], "c": "deep"},
+	"k1": {"m": 5, "up": ["s5"], "c": "T3"}, "k2": {"m": 5, "up": ["h5"], "c": "T3"},
 }
 
 ## auto play priority: name, weapon weights, favourite perks

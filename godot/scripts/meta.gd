@@ -52,6 +52,8 @@ static func value(k: String, l: int) -> String:
 			return "+%d drone%s, +%d%% damage" % [bay, "" if bay == 1 else "s", (l >> 1) * 15]
 		"h3": return "+%d%%" % (l * 10)
 		"deep": return "+%s%%" % Data.fmt((pow(1.08, l) - 1) * 100)
+		"k1": return "%d s a boss" % (Sim.BOSS_TIME / 60 + l)
+		"k2": return "+%d s" % l
 	return ""
 
 static func trim_tree(s: Sim) -> void:
@@ -104,8 +106,37 @@ static func reset_tree(s: Sim) -> void:
 	s.gear.tree = {}
 
 # ---- gear ----
+const GEAR_STEEP := 30  # past this level the price of gear climbs far more slowly
+
+## bolts to take a piece from level l to the next
 static func gcost(l: int) -> int:
+	if l <= GEAR_STEEP:
+		return old_gcost(l)
+	return roundi(old_gcost(GEAR_STEEP) * pow(float(l) / GEAR_STEEP, 2.0))
+
+## the price before 2.10.0, still needed to convert bolts saved back then
+static func old_gcost(l: int) -> int:
 	return roundi(5.5 * pow(1.4, (l - 1) / 2.0))
+
+## bolts held from before 2.10.0, turned into as many as buy the same levels at today's prices
+static func convert_bolts(lv: Array, parts: float) -> float:
+	var was: Array = lv.duplicate()
+	var now: Array = lv.duplicate()
+	var left := parts
+	var worth := 0.0
+	for step in 4000:
+		var i := 0
+		for j in 4:
+			if int(was[j]) < int(was[i]):
+				i = j
+		var old := old_gcost(int(was[i]))
+		if left < old:
+			return floorf(worth + left / old * gcost(int(now[i])))  # the part of a level, kept as that part
+		left -= old
+		worth += gcost(int(now[i]))
+		was[i] = int(was[i]) + 1
+		now[i] = int(now[i]) + 1
+	return floorf(worth)
 
 static func all_up(s: Sim) -> Dictionary:
 	var lv: Array = s.gear.lv.duplicate()
@@ -139,6 +170,8 @@ static func trim(v: float) -> String:
 
 static func feat_keys() -> Array:
 	return ["best", "m", "rock", "gold", "ore", "fall", "over", "slam", "crate", "card", "lvl", "days", "hours", "dives", "set", "big", "gun", "hand", "spec", "full", "core", "work"]
+
+const STEADY := ["best", "work", "core"]
 
 static func once(k: String) -> bool:
 	return k in ["set", "big", "gun", "hand", "spec"]
@@ -239,7 +272,12 @@ static func ready(s: Sim, k: String) -> int:
 static func prize(s: Sim, k: String, c: int) -> int:
 	var p := 0
 	for i in c:
-		p += skill_points(k) if skill_points(k) else roundi(10 * pow(1.2 if k == "best" else 1.5, got(s, k) + i))
+		if skill_points(k):
+			p += skill_points(k)
+		elif k in STEADY:  # goals that climb by the same amount each time pay 10, 20, 30...
+			p += 10 * (got(s, k) + i + 1)
+		else:
+			p += roundi(10 * pow(1.5, got(s, k) + i))
 	return p
 
 static func pay(s: Sim, k: String, c: int) -> String:

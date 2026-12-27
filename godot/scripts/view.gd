@@ -242,13 +242,24 @@ func _ship_tex(step: int) -> Texture2D:
 	var shapes := [
 		[_pts([-8.6, -11, -6, -20, -3.4, -11]), Color("ff9d4a")], [_pts([3.4, -11, 6, -20, 8.6, -11]), Color("ff9d4a")],
 		[_pts([-9, -8, -15.5, -9, -14, 1, -10, 4]), Color("b9512f")], [_pts([9, -8, 15.5, -9, 14, 1, 10, 4]), Color("b9512f")],
-		[_pts([-9.5, 8, -5, 22, 0, 30, 5, 22, 9.5, 8]), drill], [_pts([-8, 13, 0, 17, 8, 11, 8, 14, 0, 20, -7, 16]), drill.darkened(0.45)],
-		[_pts([-5, 21, 0, 23.5, 5, 19.5, 4, 22.5, 0, 26, -3.5, 24]), drill.darkened(0.45)],
 		[_pts([-11.5, 4.5, 11.5, 4.5, 11.5, 10.5, -11.5, 10.5]), Color("75656b")],
 		[_pts([-11, -4, -9, -10, -4, -12, 4, -12, 9, -10, 11, -4, 9.5, 7, 0, 9.5, -9.5, 7]), Color("f3dcb8")],
 		[_pts([-10, 3, 10, 3, 9.5, 7, 0, 9.5, -9.5, 7]), hullc], [_pts([-8, -10, -2, -11, -1, -8, -7, -7]), Color("fff7e6")],
 		[_circle(Vector2(0, -2.5), 5.4), Color("24141f")], [_circle(Vector2(0, -2.5), 3.7), core], [_circle(Vector2(-1.2, -3.8), 1.3), Color.WHITE],
 	]
+	# the drill itself: one point, or the Twin bit's two, as the gear page draws them
+	var tips: Array
+	if int(sim.gear.eq[0]) == 3:
+		tips = []
+		for x0 in [-7.5, 7.5]:
+			tips.append([_pts([x0 - 6, 8, x0 - 3, 21, x0, 31, x0 + 3, 21, x0 + 6, 8]), drill])
+			tips.append([_pts([x0 - 5, 13, x0, 16, x0 + 5, 12, x0 + 4.5, 15.5, x0, 19, x0 - 4.5, 16.5]), drill.darkened(0.45)])
+			tips.append([_pts([x0 - 3, 21, x0, 22.5, x0 + 3, 20, x0 + 2.5, 23, x0, 25.5, x0 - 2.5, 23.5]), drill.darkened(0.45)])
+	else:
+		tips = [[_pts([-9.5, 8, -5, 22, 0, 30, 5, 22, 9.5, 8]), drill], [_pts([-8, 13, 0, 17, 8, 11, 8, 14, 0, 20, -7, 16]), drill.darkened(0.45)],
+			[_pts([-5, 21, 0, 23.5, 5, 19.5, 4, 22.5, 0, 26, -3.5, 24]), drill.darkened(0.45)]]
+	for i in tips.size():
+		shapes.insert(4 + i, tips[i])  # over the fins, under the collar
 	const PN := 48
 	var img := Image.create(PN, PN, false, Image.FORMAT_RGBA8)
 	var turned := []
@@ -394,56 +405,53 @@ func _glow(ci: CanvasItem) -> void:
 		ci.draw_arc(Vector2(r.x, r.y), r.r, 0, TAU, 32, col, 1.8)
 
 # ---- the creatures on the boss rocks: one letter a pixel, "." is clear ----
-const BOSS_NAMES := ["Crystal crab", "Ember worm", "Stone eye"]
-const BOSS_INK := {"c": Color("7ff3ff"), "w": Color("ffffff"), "d": Color("3a1650"), "p": Color("b45cf0"), "o": Color("ff8a3d"), "O": Color("c94d1e"), "y": Color("ffd166"), "t": Color("fff1d8"), "g": Color("3c3a4c"), "s": Color("8b87a3"), "i": Color("2fd3a5")}
-
-func _sprite(ci: CanvasItem, art: Array, mid: Vector2, flat = null) -> void:
-	var from_ := mid - Vector2(art[0].length(), art.size()) * Data.BOSS_PIX / 2.0
+## a creature from its blocks, moving parts included; "flat" paints it all one colour
+func _sprite(ci: CanvasItem, kind: int, mid: Vector2, flat = null) -> void:
+	var z: Dictionary = Data.BOSSES[kind]
+	var art: Array = z.art
+	var w: int = art[0].length()
+	var from_ := mid - Vector2(w, art.size()) * Data.BOSS_PIX / 2.0
+	var flip: bool = sim.boss_flip()
+	var t: int = sim.boss_t if sim.boss_at and sim.boss_t >= 0 else sim.tick
 	for y in art.size():
 		var line: String = art[y]
-		for x in line.length():
-			var ink = BOSS_INK.get(line[x])
+		var dx := Sim.boss_dx(kind, y, t)
+		for x in w:
+			var ink = z.ink.get(line[x])
 			if ink != null:
-				ci.draw_rect(Rect2(from_ + Vector2(x, y) * Data.BOSS_PIX, Vector2.ONE * Data.BOSS_PIX), ink if flat == null else flat)
+				var sx := (w - 1 - x if flip else x) + dx
+				var dy := Sim.boss_dy(kind, x, w, t)
+				ci.draw_rect(Rect2(from_ + Vector2(sx, y + dy) * Data.BOSS_PIX, Vector2.ONE * Data.BOSS_PIX), ink if flat == null else flat)
 
 ## a square block centred on a point
 func _block(ci: CanvasItem, at: Vector2, size: float, col: Color) -> void:
 	ci.draw_rect(Rect2(at - Vector2(size, size) / 2.0, Vector2(size, size)), col)
 
-## everything is built from the same square blocks as the head; the hitbox is these blocks
+## everything is built from square blocks; the hitbox is these blocks
 func _creature(ci: CanvasItem, kind: int, at: Vector2) -> void:
 	var hot: bool = sim.boss_hot
 	var px := Data.BOSS_PIX
-	if kind == 1:  # the worm trails its body behind it
-		for i in range(5, 0, -1):
-			var seg := sim.worm_at(i)
-			var reach := Sim.worm_reach(i)
-			var n := int(reach / px)
-			for y in range(-n, n + 1):
-				for x in range(-n, n + 1):
-					var far := Vector2(x, y).length() * px
-					if far <= reach:
-						var col: Color = BOSS_INK.d if far > reach - px else (BOSS_INK.O if i % 2 else BOSS_INK.o)
-						_block(ci, seg + Vector2(x, y) * px, px, col)
-	if hot:  # a white rim round the head while a laser is on it
+	if hot:  # a white rim while a laser is on it
 		for d in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
-			_sprite(ci, Data.BOSS_ART[kind], at + d, Color.WHITE)
-	_sprite(ci, Data.BOSS_ART[kind], at)
-	# its glowing core
-	var beat := 0.5 + 0.5 * sin(sim.tick * 0.18)
-	var core: Color = [Color("ff4fd8"), Color("fff27a"), Color("ff4a5c")][kind]
-	_block(ci, at, px * 4 + beat * 2.0, Color(core.r, core.g, core.b, 0.35))
-	_block(ci, at, px * 3, core)
-	_block(ci, at, px * (1.0 + beat * 0.5), Color.WHITE)
-	if hot:
-		for i in 4:
-			var d := Vector2.from_angle(i * TAU / 4)
-			_block(ci, at + d * (17.0 + beat * 3.0), px, Color.WHITE)
-			_block(ci, at + d * (23.0 + beat * 3.0), px, core)
-	else:
-		for i in 4:  # four blocks stepping round it
-			var d := Vector2.from_angle(int(sim.tick / 6) * TAU / 16 + i * TAU / 4)
-			_block(ci, at + (d * 14.0 / px).round() * px, px, Color(1, 1, 1, 0.6))
+			_sprite(ci, kind, at + d, Color.WHITE)
+	_sprite(ci, kind, at)
+	# its glowing weak spot
+	var z: Dictionary = Data.BOSSES[kind]
+	var art: Array = z.art
+	var w: int = art[0].length()
+	var from_ := at - Vector2(w, art.size()) * px / 2.0
+	var flip: bool = sim.boss_flip()
+	var beat := 0.5 + 0.5 * sin(sim.tick * (0.35 if hot else 0.18))
+	var glow: Color = z.glow
+	for c in z.core:
+		var p: Vector2 = from_ + Vector2((w - 1 - c.x if flip else c.x) + 0.5, c.y + 0.5) * px
+		_block(ci, p, px * 2.0 + beat * 2.0, Color(glow.r, glow.g, glow.b, 0.25))
+	for i in z.core.size():
+		var c: Vector2i = z.core[i]
+		var p: Vector2 = from_ + Vector2((w - 1 - c.x if flip else c.x) + 0.5, c.y + 0.5) * px
+		_block(ci, p, px, glow.lerp(Color.WHITE, beat * 0.5 if hot else 0.0))
+		if i == z.core.size() / 2:
+			_block(ci, p, px * (0.6 + beat * 0.5), Color.WHITE)
 
 ## each boss rock in sight: its creature, its name and what it has left
 func _boss(ci: CanvasItem) -> void:
@@ -451,15 +459,17 @@ func _boss(ci: CanvasItem) -> void:
 	for r0 in [first, first + Sim.BOSS_EVERY]:
 		if r0 < Sim.BOSS_EVERY or r0 <= sim.boss_done or sim.warping or r0 * CS > sim.cam + H or (r0 + Sim.BOSS_OPEN) * CS < sim.cam:
 			continue
-		var home := Vector2(150, (r0 + Sim.BOSS_ROWS / 2.0) * CS)
-		var kind := posmod(r0 / Sim.BOSS_EVERY - 1, 3)
+		var kind := Sim.beast(r0)
 		var fighting: bool = sim.boss_at == r0
-		var mid: Vector2 = sim.boss_spot() if fighting else home
+		var mid: Vector2 = sim.boss_spot() if fighting else Vector2(150, (r0 + Sim.BOSS_ROWS / 2.0) * CS)
 		_creature(ci, kind, mid)
 		var left: float = clampf(sim.boss_hp / sim.boss_max(r0), 0.0, 1.0) if fighting else 1.0
-		var bar := Rect2(mid.x - 34, mid.y - 34, 68, 6)
+		var bar := Rect2(mid.x - 34, _boss_top(kind, mid) - 9, 68, 6)
 		ci.draw_rect(bar.grow(2), Color(0.08, 0.05, 0.08, 0.85))
 		ci.draw_rect(Rect2(bar.position, Vector2(bar.size.x * left, bar.size.y)), Color("ff7ad0"))
+
+func _boss_top(kind: int, mid: Vector2) -> float:
+	return mid.y - Data.BOSSES[kind].art.size() * Data.BOSS_PIX / 2.0
 
 ## the name over each creature, and what to do about it
 func _boss_words(ci: CanvasItem) -> void:
@@ -467,12 +477,12 @@ func _boss_words(ci: CanvasItem) -> void:
 	for r0 in [first, first + Sim.BOSS_EVERY]:
 		if r0 < Sim.BOSS_EVERY or r0 <= sim.boss_done or sim.warping or r0 * CS > sim.cam + H or (r0 + Sim.BOSS_OPEN) * CS < sim.cam:
 			continue
-		var kind := posmod(r0 / Sim.BOSS_EVERY - 1, 3)
+		var kind := Sim.beast(r0)
 		var fighting: bool = sim.boss_at == r0
 		var mid: Vector2 = sim.boss_spot() if fighting else Vector2(150, (r0 + Sim.BOSS_ROWS / 2.0) * CS)
 		var x := clampf(mid.x, 75.0, 225.0) - 150.0  # the words stay on screen
-		var at := Vector2(x, mid.y - 40)
-		var name_: String = BOSS_NAMES[kind]
+		var at := Vector2(x, _boss_top(kind, mid) - 15)
+		var name_: String = Data.BOSSES[kind].name
 		var tone := Color("ffd6f1")
 		if fighting and sim.boss_limit() >= 0:
 			var left := ceili(sim.boss_limit() / 60.0)
@@ -541,7 +551,7 @@ func _top(ci: CanvasItem) -> void:
 		ci.draw_texture_rect(drone[((sim.tick >> 2) + i) & 1], Rect2(at.x - half, at.y - half, half * 2, half * 2), false)
 	# how long Frenzy and Drone swarm have left, under the drill
 	var row_y: float = sh.y + 30
-	for e in [[sim.frenzy, Sim.FRENZY, Color("ff4a3a")], [sim.swarm, Sim.SWARM, Color("ffcc33")]]:
+	for e in [[sim.frenzy, sim.lasting(Sim.FRENZY), Color("ff4a3a")], [sim.swarm, sim.lasting(Sim.SWARM), Color("ffcc33")]]:
 		if e[0] <= 0:
 			continue
 		ci.draw_rect(Rect2(sh.x - 23, row_y - 1, 46, 6), Color(0.08, 0.05, 0.08, 0.85))

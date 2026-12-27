@@ -136,6 +136,7 @@ func open_screen(o: int) -> void:
 		return
 	if open != o:
 		ping(6, 0.18, 0.04, true)
+	var fresh := open != o
 	open = o
 	press = null
 	sim.drop_stick()
@@ -145,6 +146,7 @@ func open_screen(o: int) -> void:
 	ui.hide_toast()
 	match o:
 		2:
+			ui.gear_tab = 0
 			ui.view_k = int(sim.gear.eq[ui.sel])
 			ui.show_gear()
 		4: ui.show_settings()
@@ -158,6 +160,8 @@ func open_screen(o: int) -> void:
 		8: ui.show_move()
 		9: ui.show_update()
 		10: ui.show_damage()
+	if fresh and ui.screen:
+		ui.appear(ui.screen)
 	ui.paint_nav()
 
 func _away(h: float, sample := false) -> void:
@@ -178,7 +182,7 @@ func collect() -> void:
 	sim.xp += haul.xp
 	sim.xp_t = 8
 	sim.stat("ore", haul.ore)
-	sim.stat("coin", sim.seen(haul.ore))
+	sim.stat("coin1", sim.seen(haul.ore))
 	sim.stat("hours", haul.h)
 	for i in 24:
 		var a := i / 24.0 * TAU

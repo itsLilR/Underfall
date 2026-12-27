@@ -74,7 +74,7 @@ func refresh() -> void:
 		n.queue_redraw()
 	var sh := Vector2.ZERO
 	if sim.shake > 0:
-		var q := minf(2, sim.shake * 0.17)
+		var q := minf(6.0 if sim.boom != null else 2.0, sim.shake * 0.17)  # a kaboom shakes harder
 		sh = Vector2(sin(sim.tick * 0.55) * q, cos(sim.tick * 0.43) * q)
 	things.position = Vector2(0, -sim.cam) + sh
 	glow.position = things.position
@@ -563,12 +563,15 @@ func _creature(ci: CanvasItem, kind: int, at: Vector2) -> void:
 	var flip: bool = sim.boss_flip()
 	var beat := 0.5 + 0.5 * sin(sim.tick * (0.35 if hot else 0.18))
 	var glow: Color = z.glow
+	var t: int = sim.boss_t if sim.boss_at and sim.boss_t >= 0 else sim.tick
+	var spot := func(c: Vector2i) -> Vector2:
+		var x: int = (w - 1 - c.x if flip else c.x) + Sim.boss_dx(kind, c.y, t)
+		return from_ + Vector2(x + 0.5, c.y + Sim.boss_dy(kind, c.x, w, t) + 0.5) * px
 	for c in z.core:
-		var p: Vector2 = from_ + Vector2((w - 1 - c.x if flip else c.x) + 0.5, c.y + 0.5) * px
+		var p: Vector2 = spot.call(c)
 		_block(ci, p, px * 2.0 + beat * (6.0 if sim.boss_weak else 3.0), Color(1, 0.95, 0.5, 0.5) if sim.boss_weak else Color(glow.r, glow.g, glow.b, 0.22 + 0.22 * beat))
 	for i in z.core.size():
-		var c: Vector2i = z.core[i]
-		var p: Vector2 = from_ + Vector2((w - 1 - c.x if flip else c.x) + 0.5, c.y + 0.5) * px
+		var p: Vector2 = spot.call(z.core[i])
 		_block(ci, p, px, glow.lerp(Color.WHITE, 0.55 + 0.45 * beat if sim.boss_weak else (beat * 0.5 if hot else 0.0)))
 		if i == z.core.size() / 2:
 			_block(ci, p, px * (0.6 + beat * 0.5), Color.WHITE)
@@ -663,14 +666,6 @@ func _top(ci: CanvasItem) -> void:
 			half = 11.0
 			_soft(ci, at, 19, Color(1, 0.8, 0.2, 0.8))
 		ci.draw_texture_rect(drone[((sim.tick >> 2) + i) & 1], Rect2(at.x - half, at.y - half, half * 2, half * 2), false)
-	# how long Frenzy and Drone swarm have left, under the drill
-	var row_y: float = sh.y + 30
-	for e in [[sim.frenzy, sim.lasting(Sim.FRENZY), Color("ff4a3a")], [sim.swarm, sim.lasting(Sim.SWARM), Color("ffcc33")]]:
-		if e[0] <= 0 or struck:
-			continue
-		ci.draw_rect(Rect2(sh.x - 23, row_y - 1, 46, 6), Color(0.08, 0.05, 0.08, 0.85))
-		ci.draw_rect(Rect2(sh.x - 22, row_y, 44.0 * e[0] / e[1], 4), e[2])
-		row_y += 8
 	_blast(ci)
 	if struck:
 		_wreck(ci, tex, Vector2(x, y))
@@ -715,21 +710,28 @@ func _fire(ci: CanvasItem, at: Vector2, r: float, a: float) -> void:
 	_soft(ci, at, r * 0.62, Color(1, 0.85, 0.4, a))
 	_soft(ci, at, r * 0.3, Color(1, 1, 1, a))
 
-## a broken boss: a white beat, then every block of it flies apart while fire goes off across it
+## a broken boss: it shakes and flashes while small blasts go off across it, then the whole screen
+## flashes and every block of it flies apart
 func _blast(ci: CanvasItem) -> void:
 	var b = sim.boom
 	if b == null:
 		return
 	var t: float = b.t
+	var bang := float(Sim.BOOM_BANG)
 	var z: Dictionary = Data.BOSSES[b.kind]
 	var art: Array = z.art
 	var w: int = art[0].length()
 	var px := Data.BOSS_PIX
 	var mid := Vector2(b.x, b.y)
 	var from_ := mid - Vector2(w, art.size()) * px / 2.0
-	var go := maxf(0.0, t - 5.0)
-	var fade := 1.0 - smoothstep(46.0, float(Sim.BOOM_T), t)
-	var size := px * clampf(1.7 - go / 70.0, 0.6, 1.5)
+	var go := maxf(0.0, t - bang - 3.0)  # how long the pieces have been flying
+	var fade := 1.0 - smoothstep(bang + (Sim.BOOM_T - bang) * 0.55, float(Sim.BOOM_T), t)
+	var size := px if t < bang else px * clampf(1.8 - go / 90.0, 0.6, 1.6)
+	var build := clampf(t / bang, 0.0, 1.0)
+	var jolt := Vector2.ZERO
+	if t < bang:
+		jolt = Vector2(sin(t * 2.3), cos(t * 1.9)) * (1.0 + 4.0 * build)
+	var lit := t < bang and int(t / maxf(2.0, 9.0 - 7.0 * build)) % 2 == 1  # flashes faster and faster
 	for y in art.size():
 		for x in w:
 			var ink = z.ink.get(art[y][x])
@@ -739,17 +741,40 @@ func _blast(ci: CanvasItem) -> void:
 			var k := Sim.hashf(x, y, 7)
 			var k2 := Sim.hashf(x, y, 8)
 			var out := (p - mid).normalized() + Vector2(k2 - 0.5, k - 0.5) * 0.9
-			var at := p + out * (1.0 + 3.0 * k2) * go * (1.0 - go * 0.004) + Vector2(0, 0.028 * go * go)
-			var col: Color = Color.WHITE if t < 6.0 else (ink as Color).lerp(Color("ffb347"), clampf((26.0 - t) / 18.0, 0.0, 1.0))
+			var at := p + jolt + out * (1.0 + 2.6 * k2) * go * (1.0 - go * 0.003) + Vector2(0, 0.012 * go * go)
+			var col: Color = ink
+			if t < bang:
+				if lit:
+					col = col.lerp(Color.WHITE, 0.75)
+			elif t < bang + 5.0:
+				col = Color.WHITE
+			else:
+				col = col.lerp(Color("ffb347"), clampf((bang + 30.0 - t) / 22.0, 0.0, 1.0))
 			ci.draw_rect(Rect2(at - Vector2(size, size) / 2.0, Vector2(size, size)), Color(col, fade))
-	for i in 5:  # one big one, then four more across the body
-		var since := t - i * 6.0
-		if since < 0.0 or since > 24.0:
+	for i in int(bang / 9.0):  # the little blasts
+		var since := t - i * 9.0
+		if since < 0.0 or since > 15.0:
 			continue
-		var off := Vector2.ZERO if i == 0 else Vector2((Sim.hashf(i, 1, b.kind) - 0.5) * 72.0, (Sim.hashf(i, 2, b.kind) - 0.5) * 40.0)
-		var a := 1.0 - (since / 24.0) * (since / 24.0)
-		_fire(ci, mid + off, (44.0 + since * 4.6) if i == 0 else (22.0 + since * 2.2), a)
-		_fire(ci, mid + off, (22.0 + since * 2.0) if i == 0 else (10.0 + since), a)
+		var off := Vector2((Sim.hashf(i * 9 + 1, 1, 5) - 0.5) * 80.0, (Sim.hashf(i * 9 + 1, 2, 5) - 0.5) * 40.0)
+		_fire(ci, mid + off, 10.0 + since * 1.8, 1.0 - (since / 15.0) * (since / 15.0))
+	if t < bang:
+		return
+	var s := t - bang
+	if s < 14.0:
+		ci.draw_rect(Rect2(0, sim.cam, W, H), Color(1, 0.95, 0.85, 0.6 * (1.0 - s / 14.0)))
+	for i in 2:  # shockwaves
+		var u := (s - i * 9.0) / 44.0
+		if u > 0.0 and u < 1.0:
+			ci.draw_arc(mid, 20.0 + 240.0 * (1.0 - pow(1.0 - u, 2.0)), 0, TAU, 48, Color(1, 0.88, 0.66, 1.0 - u), 9.0 * (1.0 - u) + 1.0)
+	for i in 6:  # one big one, then five more across where it was
+		var since := s - i * 7.0
+		var life := 40.0 if i == 0 else 24.0
+		if since < 0.0 or since > life:
+			continue
+		var off := Vector2.ZERO if i == 0 else Vector2((Sim.hashf(i, 1, b.kind) - 0.5) * 110.0, (Sim.hashf(i, 2, b.kind) - 0.5) * 64.0)
+		var a := 1.0 - (since / life) * (since / life)
+		_fire(ci, mid + off, (62.0 + since * 4.8) if i == 0 else (24.0 + since * 2.4), a)
+		_fire(ci, mid + off, (32.0 + since * 2.4) if i == 0 else (11.0 + since), a)
 
 ## the drill blowing apart where it was hit
 func _wreck(ci: CanvasItem, tex: Texture2D, mid: Vector2) -> void:
@@ -801,7 +826,7 @@ func _boss_bar(ci: CanvasItem) -> void:
 	var r0: int = sim.boss_at
 	if r0 == 0 or sim.warping:
 		return
-	var y: float = sim.cam + 83
+	var y: float = sim.cam + 83 + mini(sim.timers().size(), 1) * 6.0  # under the power-up bars
 	var line := Vector2(30, y + 13)
 	var who: String = Data.BOSSES[Sim.beast(r0)].name
 	_label(ci, line, who, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ffd6f1"))
@@ -835,7 +860,8 @@ func _floating(ci: CanvasItem) -> void:
 	_title_card(ci)
 	_boss_bar(ci)
 	for t in sim.hits:  # damage numbers off the creature: they pop, then fade
-		var size := 22 if t.big else (15 if t.hot else 13)
+		# your laser's numbers lead; the others stay small
+		var size := 22 if t.big else (18 if t.weak else (15 if t.k == 0 else 11))
 		var a: float = minf(1, t.l / 14.0)
 		var at := Vector2(t.x - 150, t.y)
 		ci.draw_string_outline(font, at, t.s, HORIZONTAL_ALIGNMENT_CENTER, 300, size, 4, Color(0.08, 0.05, 0.08, a * 0.85))
@@ -850,7 +876,7 @@ func _floating(ci: CanvasItem) -> void:
 	# only a power-up's name shows over a fight, and nothing while a perk is being picked
 	if sim.banner > 0 and not sim.picking and (not fight or Data.POWERS.any(func(p): return p[0] == sim.banner_text)):
 		var a := minf(1, sim.banner / 50.0)
-		var at := Vector2(0, sim.cam + 160)
+		var at := Vector2(0, sim.cam + (360 if fight or sim.boom != null else 160))  # clear of the boss bar and the kaboom
 		ci.draw_string_outline(font, at, sim.banner_text, HORIZONTAL_ALIGNMENT_CENTER, 300, 32, 8, Color(0.08, 0.05, 0.08, a * 0.7))
 		ci.draw_string(font, at, sim.banner_text, HORIZONTAL_ALIGNMENT_CENTER, 300, 32, Color(1, 1, 1, a))
 		if sim.note != "" and sim.banner_text != "Overdrive":

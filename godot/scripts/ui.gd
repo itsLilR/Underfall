@@ -85,6 +85,16 @@ static func box(bg: Color, radius := 12.0, border := Color(0, 0, 0, 0), bw := 0,
 	s.content_margin_top = pad.y
 	s.content_margin_right = pad.z
 	s.content_margin_bottom = pad.w
+	if bw == 0 and radius >= 10 and bg.a > 0.5:  # a card: a thin light edge and a soft shadow lift it
+		if bg.is_equal_approx(GO):  # the main buttons get a thicker lower edge, like a block
+			s.border_color = GO.darkened(0.3)
+			s.border_width_bottom = 4
+		else:
+			s.border_color = Color(1, 1, 1, 0.07)
+			s.set_border_width_all(1)
+			s.shadow_color = Color(0, 0, 0, 0.25)
+			s.shadow_size = 3
+			s.shadow_offset = Vector2(0, 2)
 	return s
 
 func lbl(text: String, size := 15, col := INK, weight := 400, align := HORIZONTAL_ALIGNMENT_LEFT, wrap := false, pixel := false) -> Label:
@@ -166,6 +176,8 @@ func button(style: StyleBox, on_press: Callable = Callable(), inner: Control = n
 	restyle(b, style)
 	if on_press.is_valid():
 		b.pressed.connect(on_press)
+	b.button_down.connect(func(): _squash(b, 0.95))
+	b.button_up.connect(func(): _squash(b, 1.0))
 	if inner:
 		var mc := MarginContainer.new()
 		for s in [["left", pad.x], ["top", pad.y], ["right", pad.z], ["bottom", pad.w]]:
@@ -183,6 +195,11 @@ func button(style: StyleBox, on_press: Callable = Callable(), inner: Control = n
 		fit.call_deferred()
 	return b
 
+static func _squash(b: Button, to: float) -> void:
+	if b.is_inside_tree():
+		b.pivot_offset = b.size / 2.0
+		b.create_tween().tween_property(b, "scale", Vector2.ONE * to, 0.07)
+
 static func restyle(b: Button, style: StyleBox) -> void:
 	for st in ["normal", "hover", "disabled", "focus"]:
 		b.add_theme_stylebox_override(st, style)
@@ -197,7 +214,7 @@ func go(title: String, small := "", on_press: Callable = Callable(), enabled := 
 	var v := vbox()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	var bg: Color = Color("36272f") if sub or not enabled else GO
-	var fg: Color = INK if sub else (DARK if enabled else SOFT)
+	var fg: Color = SOFT if not enabled else (INK if sub else DARK)
 	v.add_child(lbl(title, 15, fg, 600 if not sub else 500, HORIZONTAL_ALIGNMENT_CENTER))
 	if small != "":
 		v.add_child(lbl(small, 13, fg, 500, HORIZONTAL_ALIGNMENT_CENTER, true))
@@ -216,17 +233,92 @@ func setup(main: Node) -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR  # the game's blocks stay sharp; text must not
 	theme = Theme.new()
 	theme.default_font = font()
+	var none := StyleBoxEmpty.new()
+	none.content_margin_left = 2
+	none.content_margin_right = 2
+	theme.set_stylebox("scroll", "VScrollBar", none)
+	var grip := box(Color(1, 1, 1, 0.2), 2)
+	grip.content_margin_left = 2
+	grip.content_margin_right = 2
+	for st in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		theme.set_stylebox(st, "VScrollBar", grip)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hud)
 	_top()
 	for c in hud.get_children():
 		c.position.y += TOP
+	var shade := _fade(Color(0.05, 0.03, 0.07, 0.72), Color(0.05, 0.03, 0.07, 0.0))
+	hud.add_child(at(shade, 0, 0, WD, 132 + TOP))
+	hud.move_child(shade, 0)
 	_bottom()
 	_toast_build()
 	_nav()
 
 var pause_cover: Control
+var night: Control  # the sky behind the open menu
+var night_t := 0.0
+var pow_rows: Array = []  # a bar for each timed power-up running
+var gear_tab := 0  # the Gear page: 0 pieces, 1 sets
+
+## a top to bottom wash from one colour to another
+func _fade(from_: Color, to: Color) -> TextureRect:
+	var g := Gradient.new()
+	g.set_color(0, from_)
+	g.set_color(1, to)
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill_to = Vector2(0, 1)
+	tex.width = 4
+	tex.height = 128
+	var r := TextureRect.new()
+	r.texture = tex
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+## the dig's starry sky, quietly, behind the menus
+func _night() -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.clip_contents = true
+	var g := Gradient.new()
+	g.set_color(0, Color.WHITE)
+	g.set_color(1, Color(1, 1, 1, 0))
+	var glow := GradientTexture2D.new()
+	glow.gradient = g
+	glow.fill = GradientTexture2D.FILL_RADIAL
+	glow.fill_from = Vector2(0.5, 0.5)
+	glow.fill_to = Vector2(0.5, 0.0)
+	c.draw.connect(func():
+		var s := c.size
+		c.draw_rect(Rect2(Vector2.ZERO, s), BG)
+		c.draw_texture_rect(glow, Rect2(s.x - 230, -200, 420, 420), false, Color(1.0, 0.55, 0.3, 0.13))
+		c.draw_texture_rect(glow, Rect2(-240, s.y - 330, 460, 460), false, Color(0.45, 0.35, 1.0, 0.13))
+		var now := Time.get_ticks_msec() / 1000.0
+		for i in 70:
+			var spot := Vector2(floorf(Sim.hashf(i, 1, 9) * s.x), floorf(Sim.hashf(i, 2, 9) * s.y))
+			var wink := 0.5 + 0.5 * sin(now * (0.8 + 1.8 * Sim.hashf(i, 4, 9)) + TAU * Sim.hashf(i, 5, 9))
+			var big := i % 9 == 0
+			var tint := Color("ffe9b8") if i % 3 == 0 else Color("bcd4ff")
+			c.draw_rect(Rect2(spot, Vector2.ONE * (3.0 if big else 2.0)), Color(tint, (0.08 + 0.3 * wink) * (1.5 if big else 1.0))))
+	night = c
+	return c
+
+func _process(delta: float) -> void:
+	night_t += delta
+	if night_t > 0.08 and is_instance_valid(night) and night.is_inside_tree():
+		night_t = 0.0
+		night.queue_redraw()
+
+## a page fades in as it opens
+func appear(c: Control) -> void:
+	c.modulate.a = 0.0
+	c.create_tween().tween_property(c, "modulate:a", 1.0, 0.16)
+
+## a bar slides to its new length
+func _glide(c: Control, wide: float, delta: float) -> void:
+	c.size.x = lerpf(c.size.x, wide, minf(1.0, delta * 14.0))
 
 func _shadow(l: Label) -> Label:
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
@@ -248,6 +340,16 @@ func _top() -> void:
 	od_fill = panel(box(Color("8ff5ff"), 3))
 	hud.add_child(at(od_fill, 16, 68, 0, 5))
 	od_l = _put(lbl("", 12, Color("bfefff"), 400, HORIZONTAL_ALIGNMENT_CENTER), 0, 75, 360, 16)
+	for i in 3:
+		var y := 93.0
+		var track := panel(box(Color(0.06, 0.04, 0.08, 0.8), 7))
+		var fill := panel(box(Color.WHITE, 7))
+		hud.add_child(at(track, 16, y, 104, 14))
+		hud.add_child(at(fill, 16, y, 0, 14))
+		var words := _put(lbl("", 12, INK, 400, HORIZONTAL_ALIGNMENT_CENTER), 16, y - 1, 104, 15)
+		for c in [track, fill, words]:
+			c.visible = false
+		pow_rows.append({"track": track, "fill": fill, "words": words})
 	pz_icon = svg('<path d="M8 5v14M16 5v14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>', 24, 24, Vector2(22, 22))
 	pz = button(box(Color("1c1219d0")), func(): m.set_paused(not m.paused))
 	pz.mouse_filter = Control.MOUSE_FILTER_STOP  # or the tap would also fire the drill
@@ -283,6 +385,7 @@ func _pause_page(v: bool) -> void:
 	pause_cover.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(pause_cover)
 	at(pause_cover, 0, 0, WD, HT)
+	appear(pause_cover)
 	var back := _blur()
 	pause_cover.add_child(at(back, 0, 0, WD, HT))
 	var c := vbox(10)
@@ -420,13 +523,28 @@ func update_hud(delta: float) -> void:
 	depth_l.text = "%d m" % sim.front
 	layer_l.text = Data.LAYERS[sim.layer % 5][0]
 	var od := clampf(float(sim.over) / sim.over_full if sim.over else float(sim.charge) / sim.cells_needed(), 0, 1)
-	od_fill.size.x = 328 * od
+	_glide(od_fill, 328 * od, delta)
 	od_fill.visible = od > 0.01
 	od_l.text = "Overdrive %d s, gold ×%d" % [ceili(sim.over * 0.0166 / sim.speed), sim.over_gold()] if sim.over else ("Overdrive: %d of %d blue cells" % [sim.charge, sim.cells_needed()] if sim.charge else "")
-	var pw: String = sim.pow_text()
-	if pw:
-		od_l.text = pw if od_l.text == "" else od_l.text + "  ·  " + pw
-	xp_fill.size.x = 336 * (1.0 if sim.picking else clampf(sim.xp / sim.need(), 0, 1))
+	var running: Array = sim.timers()
+	for i in pow_rows.size():
+		var r: Dictionary = pow_rows[i]
+		var on := i < running.size()
+		for k in ["track", "fill", "words"]:
+			r[k].visible = on
+		if on:
+			var e: Array = running[i]
+			restyle_panel(r.fill, Color(e[3], 0.5))
+			var x := 180.0 - (running.size() * 112 - 8) / 2.0 + i * 112  # side by side, centred
+			r.track.position.x = x
+			r.fill.position.x = x
+			r.words.position.x = x
+			r.fill.size.x = 104 * e[2]
+			r.words.text = "%s %d s" % [e[0], e[1]]
+			r.words.add_theme_color_override("font_color", Color.WHITE)
+	if toast and toast.visible:  # it sits under whatever bars are showing
+		toast.position.y = TOP + 96 + 16 * mini(running.size(), 1)
+	_glide(xp_fill, 336 * (1.0 if sim.picking else clampf(sim.xp / sim.need(), 0, 1)), delta)
 	restyle_panel(xp_fill, Color("b98aff") if sim.xp_t > 0 else Color("8450dc"))
 	xp_l.text = "Level up" if sim.picking else "Level %d: %s / %s XP%s" % [sim.lvl, Data.fmt(sim.xp), Data.fmt(sim.need()), " to next perk" if sim.pool().size() else ""]
 	for i in 4:
@@ -436,7 +554,7 @@ func update_hud(delta: float) -> void:
 		c.lv.text = "Lv %d" % sim.guns[i]
 		c.pr.text = Data.fmt(maxf(1.0, sim.seen(price)))
 		var part := clampf(sim.ore / price, 0.0, 1.0)  # how much of it is saved up
-		c.saved.size.x = (c.w - 12) * part
+		_glide(c.saved, (c.w - 12) * part, delta)
 		c.saved.visible = part > 0.03
 		c.line.size.x = (c.w - 8) * (sim.guns[i] % 10) / 10.0
 		c.line.visible = sim.guns[i] % 10 > 0
@@ -532,6 +650,7 @@ func _sheet(gap: int, pad := Vector4(12, 18, 12, 14)) -> VBoxContainer:
 	add_child(screen)
 	move_child(screen, nav.get_index())
 	at(screen, 0, 0, WD, HT - 62)  # tucks under the bottom bar, so no hairline of the dig shows
+	screen.add_child(at(_night(), 0, 0, WD, HT - 62))
 	var v := vbox(gap)
 	screen.add_child(at(v, pad.x, pad.y + TOP, WD - pad.x - pad.z, HT - 64 - pad.y - pad.w - TOP))
 	return v
@@ -543,6 +662,7 @@ func _cover(gap := 14) -> VBoxContainer:
 	screen.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(screen)
 	at(screen, 0, 0, WD, HT)
+	screen.add_child(at(_night(), 0, 0, WD, HT))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	screen.add_child(at(sc, 22, 22 + TOP, WD - 44, HT - 44 - TOP))
@@ -560,89 +680,105 @@ func _header(title: String, right: Control) -> HBoxContainer:
 
 # ---- gear ----
 func show_gear() -> void:
-	var old: int = screen.get_meta("gear_sc").scroll_vertical if screen and screen.has_meta("gear_sc") else 0
-	var v := _sheet(8, Vector4(12, 18, 12, 16))
+	var old: int = screen.get_meta("gear_sc").scroll_vertical if screen and screen.has_meta("gear_sc") and screen.get_meta("tab") == gear_tab else 0
+	var v := _sheet(8, Vector4(12, 16, 12, 14))
 	sim.new_piece = false
-	var q: Dictionary = data.slots[sel]
-	var z: Array = q.it[view_k]
-	var own := sim.has_piece(sel, view_k)
-	var lv: int = int(sim.gear.lv[sel])
-	var c := Meta.gcost(lv)
 	var parts: float = sim.gear.parts
 	var bolt := hbox(5)
 	var bi := svg(BOLT, 20, 20, Vector2(18, 18))
 	bi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add(bolt, [bi, lbl(Meta.bolts(parts), 15, GOLD, 600)])
 	v.add_child(_header("Gear", bolt))
+	v.add_child(_tabs(["Equipment", "Sets"], gear_tab, func(i):
+		gear_tab = i
+		show_gear()))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var body := vbox(8)
+	var body := vbox(9)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(body)
 	v.add_child(sc)
 	screen.set_meta("gear_sc", sc)
+	screen.set_meta("tab", gear_tab)
+	if gear_tab == 1:
+		body.add_child(lbl("Wear 2 or 4 pieces of a set for its bonus.", 13, SOFT, 400, 0, true))
+		for n in Data.SETS.size():
+			body.add_child(_set_card(n))
+	else:
+		_equipment(body)
+	sc.set_deferred("scroll_vertical", old)
+
+	var g := sim.gain()
+	var facts: Array[String] = []
+	var last := "Last dive %d m" % int(sim.gear.last) if int(sim.gear.last) else ""
+	if last:
+		facts.append(last)
+	if g >= Sim.BOOST:
+		facts.append("this dive is at max boost")
+	elif float(sim.gear.pow) > 0:
+		facts.append("dive power +%s%%" % _num(sim.gear.pow))
+	if Meta.recommend(sim):
+		v.add_child(_end_notice(last))
+	else:
+		v.add_child(lbl("  ·  ".join(facts) if facts.size() else "Ending a dive gives a permanent boost.", 13, SOFT, 400, HORIZONTAL_ALIGNMENT_CENTER, true))
+	v.add_child(go("End dive", "%s, %s" % ["+%s%% damage and gold" % _num(g) if g else "boost grows as you slow", Meta.bolts(sim.scrap())], func(): m.open_screen(7), true, true))
+	refresh_screen = show_gear
+
+## the four slots, the piece in view, its upgrades and the slot's other pieces
+func _equipment(body: VBoxContainer) -> void:
+	var q: Dictionary = data.slots[sel]
+	var z: Array = q.it[view_k]
+	var own := sim.has_piece(sel, view_k)
+	var lv: int = int(sim.gear.lv[sel])
+	var c := Meta.gcost(lv)
+	var parts: float = sim.gear.parts
 	body.add_child(_rigs())
 
 	var zc := Color(Data.piece_colour(sel, view_k))
-	var gd := vbox(1)
-	gd.custom_minimum_size.y = 50
-	var line := hbox()
-	add(line, [grow(lbl(z[0], 18, zc, 600)), lbl(Data.RAR[int(z[2])][0] + ("" if own else ", found in crates"), 13, Data.RAR[int(z[2])][1])])
-	add(gd, [line, lbl(z[1], 14, INK, 400, 0, true)])
+	var rare: Color = Data.RAR[int(z[2])][1]
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", box(PANEL, 14, Color(0, 0, 0, 0), 0, Vector4(13, 10, 13, 10)))
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	var list := vbox(3)
+	var pill := PanelContainer.new()
+	pill.add_theme_stylebox_override("panel", box(Color(rare, 0.16), 8, Color(0, 0, 0, 0), 0, Vector4(8, 1, 8, 1)))
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pill.add_child(lbl(Data.RAR[int(z[2])][0], 12, rare, 600))
+	var head := hbox(8)
+	add(head, [grow(lbl(z[0], 18, zc, 600)), pill])
+	add(list, [head, lbl(z[1], 14, INK, 400, 0, true)])
 	var mine := _set_of(sel, view_k)
 	if mine >= 0:
-		gd.add_child(lbl("%s set, %d of 4 worn" % [Data.SETS[mine].n, sim.set_worn(mine)], 13, Color(Data.SETS[mine].c), 600))
-	body.add_child(gd)
+		list.add_child(lbl("%s set  ·  %d of 4 worn" % [Data.SETS[mine].n, sim.set_worn(mine)], 13, Color(Data.SETS[mine].c), 600))
+	if not own:
+		list.add_child(lbl("Not found yet. It comes from crates.", 13, SOFT, 400, 0, true))
+	var rule := panel(box(Color(1, 1, 1, 0.09), 0))
+	rule.custom_minimum_size.y = 1
+	list.add_child(rule)
+	var stat := hbox(10)
+	add(stat, [grow(lbl(q.s, 13, SOFT)), lbl("+%d%%" % ((lv - 1) * 10), 14), lbl("» +%d%%" % (lv * 10), 14, GREEN, 600)])
+	list.add_child(stat)
+	card.add_child(list)
+	body.add_child(card)
 
-	var gs := PanelContainer.new()
-	gs.add_theme_stylebox_override("panel", box(PANEL, 12, Color(0, 0, 0, 0), 0, Vector4(12, 9, 12, 9)))
-	var gr := hbox(12)
-	add(gr, [grow(lbl(q.s, 14)), lbl("+%d%% now" % ((lv - 1) * 10), 14), lbl("+%d%% next" % (lv * 10), 14, GREEN, 600)])
-	gs.add_child(gr)
-	body.add_child(gs)
-
-	var two := hbox(7)
+	var two := hbox(8)
 	var ok: bool = parts >= c
 	var al := Meta.all_up(sim)
-	add(two, [grow(go("Upgrade " + q.n.to_lower(), Meta.bolts(c) if ok else "needs " + Meta.bolts(ceilf(c - parts)).replace(" ", " more "), func(): _upgrade(), ok, false, 52)),
-		grow(go("Upgrade all", "+%d level%s, %s" % [al.n, "s" if al.n > 1 else "", Meta.bolts(al.sum)] if al.n else "not enough bolts", func(): _upgrade_all(), al.n > 0, false, 52))])
+	add(two, [grow(go("Upgrade " + q.n.to_lower(), Meta.bolts(c) if ok else "needs " + Meta.bolts(ceilf(c - parts)).replace(" ", " more "), func(): _upgrade(), ok, false, 50)),
+		grow(go("Upgrade all", "+%d level%s, %s" % [al.n, "s" if al.n > 1 else "", Meta.bolts(al.sum)] if al.n else "not enough bolts", func(): _upgrade_all(), al.n > 0, true, 50))])
 	body.add_child(two)
-	var found := 0
-	for k in Data.PIECES:
-		if sim.has_piece(sel, k):
-			found += 1
-	body.add_child(lbl("%s pieces: %d of %d found. Tap one to use it." % [q.n, found, Data.PIECES], 13, SOFT, 400, 0, true))
 
 	var its := GridContainer.new()
 	its.columns = 3
-	its.add_theme_constant_override("h_separation", 4)
-	its.add_theme_constant_override("v_separation", 4)
+	its.add_theme_constant_override("h_separation", 6)
+	its.add_theme_constant_override("v_separation", 6)
 	var order := range(Data.PIECES)
 	order.sort_custom(func(a, b): return a < b if int(q.it[a][2]) == int(q.it[b][2]) else int(q.it[a][2]) < int(q.it[b][2]))
 	for k in order:
 		its.add_child(grow(_piece(q, k)))
 	body.add_child(its)
-	body.add_child(lbl("Sets: wear 2 or 4 pieces of one for its bonus.", 13, SOFT, 400, 0, true))
-	for n in Data.SETS.size():
-		body.add_child(_set_card(n))
-	sc.set_deferred("scroll_vertical", old)
-
-	var g := sim.gain()
-	var es := "Ending a dive gives a permanent boost."
-	if g >= Sim.BOOST:
-		es = "This dive has reached the most boost one dive can give."
-	elif float(sim.gear.pow) > 0:
-		es = "Dive power: +%s%% damage and gold" % _num(sim.gear.pow)
-	var last := "Last dive %d m" % int(sim.gear.last) if int(sim.gear.last) else ""
-	if last:
-		es = "%s\n%s" % [last, es]
-	if Meta.recommend(sim):
-		v.add_child(_end_notice(last))
-	else:
-		v.add_child(lbl(es, 13, SOFT, 400, 0, true))
-	v.add_child(go("End dive", "%s, %s" % ["+%s%% damage and gold" % _num(g) if g else "boost grows as you slow", Meta.bolts(sim.scrap())], func(): m.open_screen(7), true, true))
-	refresh_screen = show_gear
 
 ## in place of the usual line above End dive once a new dive pays off: plain text, so only End dive reads as a button
 func _end_notice(last: String) -> VBoxContainer:
@@ -699,28 +835,27 @@ func _piece(q: Dictionary, k: int) -> Control:
 	var c := Color(Data.piece_colour(sel, k))
 	var used: bool = int(sim.gear.eq[sel]) == k
 	var inner := vbox(2)
+	inner.alignment = BoxContainer.ALIGNMENT_CENTER
 	var ic: TextureRect = icon(z[4] if z.size() > 4 else q.i, c, 30)
 	if not own:
-		ic.modulate.a = 0.4
-	var state := "In use" if used else ("New" if sim.fresh.has(sel * 8 + k) else ("" if own else "To find"))
+		ic.modulate.a = 0.35
 	add(inner, [center(ic), lbl(z[0], 13, INK if own else SOFT, 500, HORIZONTAL_ALIGNMENT_CENTER, true)])
-	var of := _set_of(sel, k)
-	if of >= 0:
-		inner.add_child(lbl(Data.SETS[of].n + " set", 12, Color(Data.SETS[of].c, 1.0 if own else 0.6), 500, HORIZONTAL_ALIGNMENT_CENTER))
-	inner.add_child(lbl(state, 13, c if own else SOFT, 600 if own else 400, HORIZONTAL_ALIGNMENT_CENTER))
-	var border: Color = c if used else (Color("56434f") if not own and view_k == k else Color(0, 0, 0, 0))
-	var b := button(box(Color("1c1219").lerp(c, 0.16) if own else Color("251a22"), 12, border, 2), func():
+	var state := "In use" if used else ("New" if sim.fresh.has(sel * 8 + k) else ("" if own else "Not found"))
+	if state != "":
+		inner.add_child(lbl(state, 12, c if own else SOFT, 600 if own else 400, HORIZONTAL_ALIGNMENT_CENTER))
+	var border: Color = c if used else (Color("8a7482") if view_k == k else Color(1, 1, 1, 0.07))
+	var b := button(box(Color("1c1219").lerp(c, 0.2 if used else 0.1) if own else Color("221821"), 12, border, 2), func():
 		view_k = k
 		if sim.has_piece(sel, k):
 			sim.fresh.erase(sel * 8 + k)
 			sim.gear.eq[sel] = k
 			m.ping(8, 0.3, 0.07)
 			m.store()
-		show_gear(), inner, Vector4(1, 7, 1, 6))
-	b.custom_minimum_size.y = 108  # two lines of name
+		show_gear(), inner, Vector4(2, 6, 2, 6))
+	b.custom_minimum_size.y = 84
 	b.clip_contents = true
 	var bar := panel(box(Data.RAR[int(z[2])][1], 2))
-	b.add_child(at(bar, 8, 1, 48, 3))
+	b.add_child(at(bar, 10, 2, 22, 3))
 	return b
 
 ## which set a piece belongs to, or -1
@@ -734,20 +869,31 @@ func _set_card(n: int) -> Control:
 	var d: Dictionary = Data.SETS[n]
 	var c := Color(d.c)
 	var worn := sim.set_worn(n)
-	var found := 0
-	var names: Array[String] = []
-	for i in 4:
-		if sim.has_piece(i, d.at[i]):
-			found += 1
-		names.append(data.slots[i].it[d.at[i]][0])
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", box(PANEL, 12, c if worn >= 2 else Color(0, 0, 0, 0), 2, Vector4(12, 8, 12, 8)))
+	card.add_theme_stylebox_override("panel", box(PANEL, 14, c if worn >= 2 else Color(1, 1, 1, 0.07), 2, Vector4(12, 9, 12, 10)))
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
-	var list := vbox(2)
+	var list := vbox(6)
 	var head := hbox()
-	add(head, [grow(lbl(d.n, 15, c, 600)), lbl("%d worn, %d of 4 found" % [worn, found], 13, INK if worn else SOFT)])
-	add(list, [head, lbl(", ".join(names), 13, SOFT, 400, 0, true),
-		lbl("2 pieces: " + d.two, 13, GREEN if worn >= 2 else INK, 600 if worn >= 2 else 400, 0, true),
+	add(head, [grow(lbl(d.n, 16, c, 600)), lbl("%d of 4 worn" % worn, 13, INK if worn else SOFT, 600 if worn else 400)])
+	list.add_child(head)
+	var row := hbox(6)
+	for i in 4:  # the four pieces: lit when worn, faint until found
+		var q: Dictionary = data.slots[i]
+		var z: Array = q.it[d.at[i]]
+		var has := sim.has_piece(i, d.at[i])
+		var on: bool = int(sim.gear.eq[i]) == int(d.at[i])
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override("panel", box(Color("1c1219").lerp(c, 0.2 if on else 0.03), 9, c if on else Color(0, 0, 0, 0), 1, Vector4(2, 5, 2, 4)))
+		chip.mouse_filter = Control.MOUSE_FILTER_PASS
+		var inner := vbox(1)
+		var ic: TextureRect = icon(z[4] if z.size() > 4 else q.i, c, 24)
+		if not has:
+			ic.modulate.a = 0.3
+		add(inner, [center(ic), lbl(z[0], 11, INK if has else SOFT, 500, HORIZONTAL_ALIGNMENT_CENTER, true)])
+		chip.add_child(inner)
+		row.add_child(grow(chip))
+	list.add_child(row)
+	add(list, [lbl("2 pieces: " + d.two, 13, GREEN if worn >= 2 else INK, 600 if worn >= 2 else 400, 0, true),
 		lbl("4 pieces: " + d.four, 13, GREEN if worn >= 4 else INK, 600 if worn >= 4 else 400, 0, true)])
 	card.add_child(list)
 	return card
@@ -1153,13 +1299,16 @@ func show_awards(keep_scroll := -1) -> void:
 
 ## the two halves of the Awards page
 func _award_tabs() -> Control:
-	var h := hbox(4)
-	for i in 2:
-		var on := award_tab == i
-		var text := lbl(["Achievements", "Boss log"][i], 14, DARK if on else SOFT, 600, HORIZONTAL_ALIGNMENT_CENTER)
-		var b := button(box(Color("ffc77f") if on else PANEL, 10), func():
-			award_tab = i
-			show_awards(0), center(text))
+	return _tabs(["Achievements", "Boss log"], award_tab, func(i):
+		award_tab = i
+		show_awards(0))
+
+func _tabs(names: Array, current: int, act: Callable) -> Control:
+	var h := hbox(6)
+	for i in names.size():
+		var on := current == i
+		var text := lbl(names[i], 14, DARK if on else SOFT, 600, HORIZONTAL_ALIGNMENT_CENTER)
+		var b := button(box(GO if on else PANEL, 10), func(): act.call(i), center(text))
 		b.custom_minimum_size.y = 38
 		h.add_child(grow(b))
 	return h

@@ -25,7 +25,8 @@ const STOP := 720
 const FRENZY_X := 2.5     # all damage during Frenzy
 const DIE_HIT := 34       # ticks from losing to the boss's strike landing
 const DIE_SHOW := 115     # and to the screen that says so
-const BOOM_T := 90        # how long a broken boss takes to blow apart
+const BOOM_T := 150       # how long a broken boss takes to blow apart: 2.5 s at any speed
+const BOOM_BANG := 60     # it shakes and pops until here, then goes up all at once
 const HUNT_WEAK := 1.75   # the weak spot bonus with the Hunter core
 const OVER_CELL := 60     # ticks a blue cell adds to a running overdrive: one second
 const WEAK := 1.5          # laser damage while your aim runs through the glowing patch
@@ -77,6 +78,7 @@ var stream_on := false    # one of the steady beams is stopping on it
 var lost_t := 999         # ticks since the boss beat you; high for a save that was already lost
 var boom = null           # a boss blowing apart: what, where and for how long
 var boss_weak := false   # your aim is running through its glowing patch
+var hurt_weak := 0.0     # how much of the laser's damage not yet shown went through it
 var stream_weak := false
 var tap_weak := 0
 var tap_on := 0           # ticks a tapped beam that struck it is still showing
@@ -715,6 +717,7 @@ func _boss_tick() -> void:
 		boss_cap = false
 		boss_stray = 0.0
 		hurt.fill(0)
+		hurt_weak = 0.0
 		fight_s = 0.0
 		# what the next warp hands back if this is the deepest boss the dive meets
 		if r0 > int(gear.boss.get("r0", 0)):
@@ -734,7 +737,10 @@ func _boss_tick() -> void:
 	tap_weak = maxi(0, tap_weak - 1)
 	var full := boss_max(boss_at)
 	if boss_hot:
+		var before := hurt[0]
 		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0 * (1.0 if boss_aimed else SWEEP_SHARE) * (weak_x() if boss_weak else 1.0), 0)
+		if boss_weak:
+			hurt_weak += hurt[0] - before
 	var every := zap_every()
 	if tick % every == 0:
 		var mid := boss_spot()
@@ -773,7 +779,7 @@ func _boss_hurt(amount: float, kind: int) -> void:
 ## where numbers appear around the creature, in turn, so they do not pile up or cover its name
 const HIT_AT := [Vector2(-70, -2), Vector2(70, -2), Vector2(-42, 36), Vector2(42, 36), Vector2(-74, 22), Vector2(74, 22), Vector2(0, 44)]
 
-func _hit_text(amount: float, col: Color, big := false) -> void:
+func _hit_text(amount: float, col: Color, big := false, kind := -1) -> void:
 	var share := amount / boss_max(boss_at) * 100.0 if boss_at else 0.0
 	if quiet or share < 0.05:
 		return
@@ -783,18 +789,23 @@ func _hit_text(amount: float, col: Color, big := false) -> void:
 	if at.x < 28 or at.x > 272:  # by a wall: below the creature instead
 		at = Vector2(boss_spot().x - signf(off.x) * 24, at.y + 24)
 	var hot := frenzy > 0 and not big  # Frenzy turns them red
-	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 30, "s": ("%d%%" % roundi(share)) if share >= 9.95 else ("%.1f%%" % share), "c": Color("ff4a3a") if hot else col, "big": big, "hot": hot})
+	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 30, "s": ("%d%%" % roundi(share)) if share >= 9.95 else ("%.1f%%" % share), "c": Color("ff4a3a") if hot else col, "big": big, "hot": hot, "k": kind, "weak": false})
 
 ## hits are grouped into short bursts, so fast lasers do not flood the screen
 func _show_hits() -> void:
 	for k in 6:
+		# the laser shows one number at a time, so an old one is never read against the new
+		if k == 0 and boss_at and hurt[0] >= boss_max(boss_at) * 0.0005:
+			hits = hits.filter(func(h): return h.k != 0)
 		var before := hit_n
-		_hit_text(hurt[k], Color(HIT_COL[k]))
-		if k == 0 and boss_weak and hit_n > before:  # the laser's number says so
+		_hit_text(hurt[k], Color(HIT_COL[k]), false, k)
+		# "Weak!" only when most of what it adds up went through the glowing patch
+		if k == 0 and hit_n > before and hurt_weak > hurt[0] * 0.6:
 			hits[-1].s = "Weak! " + hits[-1].s
 			hits[-1].c = Color("fff27a")
-			hits[-1].hot = true
+			hits[-1].weak = true
 		hurt[k] = 0.0
+	hurt_weak = 0.0
 
 ## a blast or a falling chunk that reaches it: capped, or a collapse would end the fight at once
 func _boss_stray(kind: int) -> void:
@@ -880,7 +891,9 @@ func _boss_break(r0: int) -> void:
 	_show_hits()  # the last blow
 	boss_hot = false
 	var at := boss_spot()  # read before the fight is put away
-	boom = {"kind": beast(r0), "x": at.x, "y": at.y, "flip": boss_flip(), "t": 0}
+	boom = {"kind": beast(r0), "x": at.x, "y": at.y, "flip": boss_flip(), "t": 0, "due": 0.0}
+	shells = []
+	stream = []
 	var won := boss_kind > 0  # a hard one beaten
 	var mastered := _log_boss(r0)
 	stop = 0
@@ -894,22 +907,59 @@ func _boss_break(r0: int) -> void:
 	var parts := r0 / 20 * (2 if won else 1)  # beating a hard one doubles the bolts
 	gear.sp = int(gear.sp) + points
 	gear.parts += parts
-	banner = 140
+	banner = 0  # the words come with the bang
 	banner_text = "%s beaten" % BOSS_HARDS[boss_kind][0] if won else "Boss broken"
 	if mastered:
 		banner_text = "%s mastery %d of %d" % [Data.BOSSES[beast(r0)].name, mastery(int(gear.log[str(beast(r0))].n)), MASTERY.size()]
 	var won_points := points + mastered
 	note = "+%d skill point%s, +%d bolts" % [won_points, "" if won_points == 1 else "s", parts] if won_points else "+%d bolts" % parts
-	shake = 20
-	rings.append({"x": at.x, "y": at.y, "r": 10.0, "m": 160.0, "c": Color8(255, 150, 230), "f": true})
-	rings.append({"x": at.x, "y": at.y, "r": 4.0, "m": 110.0, "c": Color8(255, 170, 60), "f": true})
-	rings.append({"x": at.x, "y": at.y, "r": 1.0, "m": 220.0, "c": Color.WHITE, "f": false})
-	_play(150, 1.0, 0.34, "noise", 35)
-	for i in 60:
+	shake = 8
+	buzz.emit(120)
+	_play(220, 0.25, 0.12, "noise", 60)
+
+## the moment a broken boss goes up
+func _boss_bang() -> void:
+	var at := Vector2(boom.x, boom.y)
+	banner = 150
+	shake = 30
+	buzz.emit(600)
+	rings.append({"x": at.x, "y": at.y, "r": 10.0, "m": 180.0, "c": Color8(255, 150, 230), "f": true})
+	rings.append({"x": at.x, "y": at.y, "r": 4.0, "m": 130.0, "c": Color8(255, 170, 60), "f": true})
+	rings.append({"x": at.x, "y": at.y, "r": 1.0, "m": 260.0, "c": Color.WHITE, "f": false})
+	for i in 110:
 		var a := r_() * TAU
-		var v := 1.0 + r_() * 3
-		spark.append({"x": at.x + (r_() - 0.5) * 180, "y": at.y + (r_() - 0.5) * 40, "a": cos(a) * v, "b": sin(a) * v, "l": 24 + r_() * 22, "c": Color8(255, 170, 235)})
-	_play(90, 0.6, 0.18, "sine", 40)
+		var v := 1.0 + r_() * 4.5
+		spark.append({"x": at.x + (r_() - 0.5) * 90, "y": at.y + (r_() - 0.5) * 40, "a": cos(a) * v, "b": sin(a) * v, "l": 30 + r_() * 40, "c": Color8(255, 170, 235) if i % 2 else Color8(255, 196, 90)})
+	_play(150, 1.2, 0.4, "noise", 30)
+	_play(70, 1.0, 0.3, "sine", 25)
+	_play(420, 0.35, 0.12, "noise", 80)
+
+## a broken boss blows apart while everything else holds its breath, at the same pace on any speed
+## setting. False once it is over
+func _kaboom() -> bool:
+	boom.due += 1.0 / speed
+	while boom.due >= 1.0:
+		boom.due -= 1.0
+		boom.t += 1
+		if boom.t < BOOM_BANG and boom.t % 9 == 1:  # little blasts across the body
+			shake = maxf(shake, 4.0 + 5.0 * boom.t / BOOM_BANG)
+			buzz.emit(40)
+			_play(190 + boom.t * 3, 0.16, 0.13, "noise", 90)
+			for i in 9:
+				var a := r_() * TAU
+				spark.append({"x": boom.x + (hashf(boom.t, 1, 5) - 0.5) * 80, "y": boom.y + (hashf(boom.t, 2, 5) - 0.5) * 40, "a": cos(a) * 2.0, "b": sin(a) * 2.0, "l": 12 + r_() * 12, "c": Color8(255, 196, 90)})
+		elif boom.t == BOOM_BANG:
+			_boss_bang()
+		if shake > 0:
+			shake -= 0.6
+		if banner > 0:
+			banner -= 1
+		_pickups()
+		_effects()
+		if boom.t > BOOM_T:
+			boom = null
+			return false
+	return true
 
 func dmg(c: int, r: int, p: float) -> void:
 	if not solid(c, r):
@@ -951,7 +1001,7 @@ func cap_at() -> Vector2:
 	return Vector2(cap.x + 24.0 * sin(cap.t * 1.7), 150.0 + cap.t / POW_STAYS * 280.0)
 
 func tap_cap(p: Vector2) -> bool:
-	if cap == null or warping or p.distance_to(cap_at()) > 30.0:
+	if cap == null or warping or boom != null or p.distance_to(cap_at()) > 30.0:
 		return false
 	use_cap()
 	return true
@@ -1031,13 +1081,14 @@ func _powers() -> void:
 		cap_in = 60.0 + r_() * 30.0
 		_drop()
 
-## what is running, for the line under the overdrive bar
-func pow_text() -> String:
-	var out: Array[String] = []
-	for e in [[frenzy, 0], [swarm, 1], [stop, 3]]:
-		if e[0]:
-			out.append("%s %d s" % [Data.POWERS[e[1]][0], ceili(e[0] / 60.0 / speed)])
-	return "  ·  ".join(out)
+## the timed power-ups running now, for the bars under the overdrive one:
+## name, seconds left, share left, colour
+func timers() -> Array:
+	var out := []
+	for e in [[frenzy, 0, lasting(FRENZY)], [swarm, 1, lasting(SWARM)], [stop, 3, lasting(STOP)]]:
+		if e[0] > 0:
+			out.append([Data.POWERS[e[1]][0], ceili(e[0] / 60.0 / speed), clampf(float(e[0]) / e[2], 0.0, 1.0), Data.POWERS[e[1]][2]])
+	return out
 
 # ---- the joystick ----
 ## where a beam at this angle ends: on the creature if it crosses it, else the first rock or the shaft wall.
@@ -1274,7 +1325,7 @@ func lob(h: Dictionary, auto := false) -> void:
 
 func fire(x: float, y: float) -> void:
 	## one tap, at world position x, y
-	if boss_lost:
+	if boss_lost or boom != null:
 		return
 	taps += 1
 	chain = 0
@@ -1767,6 +1818,7 @@ func _reset_dive() -> void:
 	txt = []
 	hits = []
 	hurt.fill(0)
+	hurt_weak = 0.0
 	spark = []
 	orbs = []
 	gifts = []
@@ -1804,12 +1856,10 @@ func perch(i: int) -> Vector2:
 
 func step() -> void:
 	tick += 1
+	if boom != null and not warping and _kaboom():
+		return
 	_powers()
 	_boss_tick()
-	if boom != null:
-		boom.t += 1
-		if boom.t > BOOM_T:
-			boom = null
 	if boss_lost and lost_t < DIE_SHOW:
 		lost_t += 1
 		if lost_t == DIE_HIT:
@@ -1840,7 +1890,7 @@ func step() -> void:
 		var at := cell(ship.x + d.x * 20, ship.y + d.y * 20)
 		area(at.x, at.y, 2.4, raw(0) * 0.72 * gm(1) * 9 * 1.5)
 	cam += (front * CS - 224 - cam) * 0.06
-	if ship.y > -70 and not boss_lost:
+	if ship.y > -70 and not boss_lost and boom == null:
 		bore()
 	else:
 		stream = []
@@ -2199,7 +2249,7 @@ func _effects() -> void:
 	rings = keep.slice(-16) if keep.size() > 16 else keep
 	keep = []
 	for t in txt:
-		t.y = maxf(cam + 98, t.y - 0.55)
+		t.y = maxf(cam + (112 if timers().size() else 98), t.y - 0.55)
 		t.l -= 1
 		if t.l > 0:
 			keep.append(t)

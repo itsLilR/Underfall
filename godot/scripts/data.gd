@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.13.2"
-const NEWS := ["Gold is scaled right down: a level costs 1% more than the one before", "Your gold is scaled down to match", "Total gold awards use the smaller numbers"]
+const VER := "2.13.3"
+const NEWS := ["Bosses go up with a proper kaboom", "Each boss's weak spot is on top, where your laser lands, and \"Weak!\" only shows for real weak spot hits", "Power-up timers sit under the Overdrive bar", "Gear page tidied up, with Sets on their own tab", "Smoother menus with a starry sky"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -94,19 +94,19 @@ const JELLY := [
 const BOSSES := [
 	{"name": "Shellback", "move": "Scuttles and dashes from side to side", "art": CRAB,
 		"ink": {"r": Color("e8553d"), "R": Color("9c2f2a"), "l": Color("ff8f66"), "w": Color("ffffff"), "k": Color("14101a")},
-		"core": [Vector2i(11, 10), Vector2i(12, 10), Vector2i(13, 10), Vector2i(14, 10), Vector2i(15, 10), Vector2i(12, 11), Vector2i(13, 11), Vector2i(14, 11)], "glow": Color("ff4fd8")},
+		"core": [Vector2i(11, 7), Vector2i(12, 7), Vector2i(13, 7), Vector2i(14, 7), Vector2i(15, 7), Vector2i(12, 8), Vector2i(13, 8), Vector2i(14, 8)], "glow": Color("ff4fd8")},
 	{"name": "Fang wyrm", "move": "Snakes through the cave in a wide wave", "art": WYRM,
 		"ink": {"g": Color("4fbf5a"), "G": Color("24763b"), "h": Color("f1e3b0"), "f": Color("b8f06a"), "k": Color("14101a"), "y": Color("ffe14a"), "t": Color("fff6dc")},
-		"core": [Vector2i(8, 7), Vector2i(9, 7), Vector2i(8, 8), Vector2i(9, 8)], "glow": Color("ff8a3d")},
+		"core": [Vector2i(14, 3), Vector2i(15, 3), Vector2i(16, 3), Vector2i(14, 4), Vector2i(15, 4), Vector2i(16, 4)], "glow": Color("ff8a3d")},
 	{"name": "Stone titan", "move": "Takes slow, stomping steps", "art": TITAN,
 		"ink": {"s": Color("a5a1b4"), "S": Color("6a6678"), "o": Color("ff9a2e")},
-		"core": [Vector2i(12, 5), Vector2i(11, 6), Vector2i(12, 6), Vector2i(13, 6), Vector2i(11, 7), Vector2i(12, 7), Vector2i(13, 7), Vector2i(12, 8), Vector2i(12, 9)], "glow": Color("ffb03a")},
+		"core": [Vector2i(11, 0), Vector2i(12, 0), Vector2i(13, 0), Vector2i(11, 1), Vector2i(12, 1), Vector2i(13, 1)], "glow": Color("ffb03a")},
 	{"name": "Gloom moth", "move": "Flutters, then darts somewhere else", "art": MOTH,
 		"ink": {"p": Color("8a4fd6"), "P": Color("b98cff"), "y": Color("ffd166"), "m": Color("6b4a86"), "k": Color("ffffff")},
-		"core": [Vector2i(13, 7), Vector2i(13, 8), Vector2i(13, 9), Vector2i(13, 10)], "glow": Color("ffd166")},
+		"core": [Vector2i(13, 3), Vector2i(12, 4), Vector2i(13, 4), Vector2i(14, 4)], "glow": Color("ffd166")},
 	{"name": "Abyss jelly", "move": "Pulses up, then sinks slowly", "art": JELLY,
 		"ink": {"c": Color("3fb8e8"), "C": Color("8fe9ff"), "w": Color("ffffff"), "k": Color("14101a")},
-		"core": [Vector2i(10, 3), Vector2i(9, 4), Vector2i(10, 4), Vector2i(11, 4), Vector2i(8, 5), Vector2i(9, 5), Vector2i(10, 5), Vector2i(11, 5), Vector2i(12, 5)], "glow": Color("ff5ab4")},
+		"core": [Vector2i(9, 0), Vector2i(10, 0), Vector2i(11, 0), Vector2i(8, 1), Vector2i(9, 1), Vector2i(10, 1), Vector2i(11, 1), Vector2i(12, 1)], "glow": Color("ff5ab4")},
 ]
 
 ## a creature as a picture, one pixel a block, for the boss log; "flat" paints it as a shadow

@@ -446,7 +446,7 @@ func _process(delta: float) -> void:
 	drawn += 1
 	if drawn == 120:
 		up.started()
-	if sim.boss_lost and open != 13 and open != 11 and open != 3 and not sim.picking:
+	if sim.boss_lost and sim.lost_t >= Sim.DIE_SHOW and open != 13 and open != 11 and open != 3 and not sim.picking:
 		open_screen(13)
 	# once after an update, when nothing else is waiting
 	if open == 0 and not paused and drawn > 30 and not sim.picking and not bench and str(sim.gear.news_seen) != Data.VER:

@@ -47,12 +47,16 @@ func _tone(f: float, d: float, v: float, wave: String, end: float) -> AudioStrea
 	var data := PackedByteArray()
 	data.resize(n * 2)
 	var phase := 0.0
+	var hiss := 0.0  # smoothed noise, for blasts: the lower the pitch, the duller
 	for i in n:
 		var t := float(i) / RATE
 		var freq := f * pow(end / f, t / d) if end > 0 else f
 		phase += freq / RATE
 		var x := fposmod(phase, 1.0)
 		var s := sin(x * TAU) if wave == "sine" else absf(x * 4 - 2) - 1
+		if wave == "noise":
+			hiss += (randf() * 2.0 - 1.0 - hiss) * clampf(freq / 420.0, 0.03, 1.0)
+			s = hiss * 2.4
 		# quick rise over 14 ms, then an exponential fall
 		var env := 0.0008 * pow(v / 0.0008, t / 0.014) if t < 0.014 else v * pow(0.0008 / v, (t - 0.014) / maxf(0.001, d - 0.014))
 		data.encode_s16(i * 2, int(clampf(s * env, -1, 1) * 32767))

@@ -278,9 +278,10 @@ func _ship_tex(step: int) -> Texture2D:
 	if int(sim.gear.eq[0]) == 3:
 		tips = []  # nothing between the two bits: the sky shows through
 		for side in [-1.0, 1.0]:
-			tips.append([_lean(side, [-6, 8, -3, 21, 0, 31, 3, 21, 6, 8]), drill])
+			tips.append([_lean(side, [-6, 8, -4.2, 20, -3.4, 31, 3.4, 31, 4.2, 20, 6, 8]), drill])  # a blunt nozzle
 			tips.append([_lean(side, [-5, 13, 0, 16, 5, 12, 4.5, 15.5, 0, 19, -4.5, 16.5]), drill.darkened(0.45)])
-			tips.append([_lean(side, [-3, 21, 0, 22.5, 3, 20, 2.5, 23, 0, 25.5, -2.5, 23.5]), drill.darkened(0.45)])
+			tips.append([_lean(side, [-4, 21, 0, 22.5, 4, 20, 3.8, 23, 0, 25.5, -3.8, 23.5]), drill.darkened(0.45)])
+			tips.append([_lean(side, [-3.4, 28, 3.4, 28, 3.4, 31, -3.4, 31]), drill.darkened(0.3)])
 	else:
 		tips = [[_pts([-9.5, 8, -5, 22, 0, 30, 5, 22, 9.5, 8]), drill], [_pts([-8, 13, 0, 17, 8, 11, 8, 14, 0, 20, -7, 16]), drill.darkened(0.45)],
 			[_pts([-5, 21, 0, 23.5, 5, 19.5, 4, 22.5, 0, 26, -3.5, 24]), drill.darkened(0.45)]]
@@ -305,7 +306,7 @@ func _ship_tex(step: int) -> Texture2D:
 		for x in range(1, PN - 1):
 			if int(sim.gear.eq[0]) == 3:  # outlines from both sides would fill the gap with black
 				var local := (Vector2(x + 0.5, y + 0.5) - Vector2(PN, PN) / 2.0).rotated(-a) / 0.56
-				if absf(local.x) < TWIN_X - 1.0 and local.y > 11.0:
+				if local.y > 11.0 and local.y < 31.0 and absf(local.x) < lerpf(4.5, TWIN_X, (local.y - 8.0) / 23.0) - 2.0:
 					continue
 			if src.get_pixel(x, y).a == 0 and (src.get_pixel(x - 1, y).a > 0 or src.get_pixel(x + 1, y).a > 0 or src.get_pixel(x, y - 1).a > 0 or src.get_pixel(x, y + 1).a > 0):
 				img.set_pixel(x, y, Color8(26, 13, 24))
@@ -433,8 +434,8 @@ func _soft(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 
 const FLARE := 40.0  # how far out from the tip a laser reaches its full width
 
-## a beam that starts as a point; "near" is how strong it already is right at the tip
-func _ray(ci: CanvasItem, from_: Vector2, to: Vector2, wide: float, col: Color, near: float) -> void:
+## a beam that leaves as wide as the drill's end ("mouth", half of it) and swells; "near" is how strong it already is there
+func _ray(ci: CanvasItem, from_: Vector2, to: Vector2, wide: float, col: Color, near: float, mouth: float) -> void:
 	var long := from_.distance_to(to)
 	if long < 2.0:
 		return
@@ -442,8 +443,9 @@ func _ray(ci: CanvasItem, from_: Vector2, to: Vector2, wide: float, col: Color, 
 	var side := Vector2(-d.y, d.x)
 	var tip := Color(col, col.a * near)
 	var mid := Color(col, col.a * lerpf(near, 1.0, 0.7))
-	# half widths along it: a point, most of the way out quickly, then full
-	var steps := [[0.0, minf(0.6, wide * 0.5), tip], [FLARE * 0.4, wide * 0.33, mid], [FLARE, wide * 0.5, col]]
+	# half widths along it: the drill's end, most of the way out quickly, then full
+	var start := minf(mouth, wide * 0.5)
+	var steps := [[0.0, start, tip], [FLARE * 0.4, maxf(start, wide * 0.33), mid], [FLARE, wide * 0.5, col]]
 	for i in 3:
 		var a: Array = steps[i]
 		var b: Array = steps[i + 1] if i < 2 else [long, wide * 0.5, col]
@@ -459,7 +461,11 @@ func _ray(ci: CanvasItem, from_: Vector2, to: Vector2, wide: float, col: Color, 
 	if wide < 6.0:  # smooth the sides of the bright core
 		var l1 := minf(FLARE, long)
 		for s in [-0.5, 0.5]:
-			ci.draw_polyline(PackedVector2Array([from_, from_ + d * l1 + side * wide * s * minf(1.0, l1 / FLARE), to + side * wide * s * minf(1.0, long / FLARE)]), Color(col, col.a * 0.5), 0.8, true)
+			ci.draw_polyline(PackedVector2Array([from_ + side * start * 2.0 * s, from_ + d * l1 + side * wide * s, to + side * wide * s]), Color(col, col.a * 0.5), 0.8, true)
+
+## half the width of the end a beam comes out of
+func _mouth(o: float) -> float:
+	return 3.4 if sim.pc(0, 3) and o != 0 else 1.6
 
 func _glow(ci: CanvasItem) -> void:
 	for s in sim.spark:
@@ -475,9 +481,9 @@ func _glow(ci: CanvasItem) -> void:
 		var d := (z - a).normalized()
 		# the wide layers stop short so their square ends stay inside the soft glow
 		var hot: bool = sim.frenzy > 0  # Frenzy: the beams run red-hot
-		_ray(ci, a, z - d * 11, 22 * u, Color8(255, 30, 20, 70) if hot else Color8(255, 140, 80, 33), 0.0)
-		_ray(ci, a, z - d * 6, 10 * u, Color8(255, 55, 35, 150) if hot else Color8(255, 180, 110, 82), 0.35)
-		_ray(ci, a, z, 3.6 * u, Color8(255, 170, 140, 240) if hot else Color8(255, 240, 214, 217), 1.0)
+		_ray(ci, a, z - d * 11, 22 * u, Color8(255, 30, 20, 70) if hot else Color8(255, 140, 80, 33), 0.0, _mouth(b.o))
+		_ray(ci, a, z - d * 6, 10 * u, Color8(255, 55, 35, 150) if hot else Color8(255, 180, 110, 82), 0.35, _mouth(b.o))
+		_ray(ci, a, z, 3.6 * u, Color8(255, 170, 140, 240) if hot else Color8(255, 240, 214, 217), 1.0, _mouth(b.o))
 		_soft(ci, a, 4.5 * u, Color8(255, 190, 150, 210) if hot else Color8(255, 236, 200, 190))  # the spark on the tip
 		_soft(ci, z, 19 * u, Color8(255, 60, 40, 220) if hot else Color8(255, 190, 120, 190))
 		_soft(ci, z, 7 * u, Color8(255, 190, 170, 240) if hot else Color8(255, 244, 224, 235))
@@ -488,7 +494,7 @@ func _glow(ci: CanvasItem) -> void:
 		var tint := Color(1, 0.3, 0.25) if sim.frenzy else Color.WHITE
 		for m in [[2.4, Color(1, 0.55, 0.27, k * 0.35) * tint], [1.0, Color(1, 0.84, 0.59, k) * tint], [0.4, Color(1, 1, 1, k)]]:
 			var wide: float = b.w * m[0] * (0.4 + k * 0.6)
-			_ray(ci, a, z - (z - a).normalized() * minf(wide * 0.5, 10.0), wide, m[1], 1.0 if m[0] < 1.0 else 0.2)
+			_ray(ci, a, z - (z - a).normalized() * minf(wide * 0.5, 10.0), wide, m[1], 1.0 if m[0] < 1.0 else 0.2, _mouth(b.o))
 		_soft(ci, z, 17, Color(1, 0.8, 0.55, k))
 	for b in sim.bolts:
 		var k := minf(1, b.l / 18.0) * 0.8
@@ -583,7 +589,7 @@ func _boss_words(ci: CanvasItem) -> void:
 			var at := Vector2(x, _boss_top(kind, mid) - 15)
 			ci.draw_string_outline(font, at, Data.BOSSES[kind].name, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, 4, Color(0.08, 0.05, 0.08, 0.85))
 			ci.draw_string(font, at, Data.BOSSES[kind].name, HORIZONTAL_ALIGNMENT_CENTER, 300, 13, Color("ffd6f1"))
-		if fighting:
+		if fighting and not sim.boss_lost:
 			var hint := Vector2(x, mid.y + 64)
 			var words := "Weak spot! x1.5" if sim.boss_weak else ("Aim at the glow for x1.5" if sim.boss_aimed else "Aim at it for full damage")
 			ci.draw_string_outline(font, hint, words, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
@@ -628,10 +634,17 @@ func _top(ci: CanvasItem) -> void:
 	var tex := _ship_tex(posmod(roundi(ang / TAU * 32), 32))
 	if sim.frenzy:
 		_soft(ci, Vector2(x, y), 46, Color(1, 0.16, 0.1, 0.75 + sin(sim.tick * 0.3) * 0.2))
-	_booster(ci, Vector2(x, y), Vector2(sh.ax, sh.ay))
-	ci.draw_texture_rect(tex, Rect2(roundf(x / 2) * 2 - 48, roundf(y / 2) * 2 - 48, 96, 96), false)
+	var struck: bool = sim.boss_lost > 0 and sim.lost_t >= Sim.DIE_HIT  # the drill is in pieces
+	if sim.boss_lost and not struck:
+		_strike(ci, sim.boss_spot(), Vector2(x, y))
+		x += sin(sim.lost_t * 2.9) * 2.5
+		y += cos(sim.lost_t * 3.7) * 2.0
+	if not struck:
+		_booster(ci, Vector2(x, y), Vector2(sh.ax, sh.ay))
+		var flash := Color(2.4, 0.9, 0.9) if sim.boss_lost and (sim.lost_t / 4) % 2 else Color.WHITE
+		ci.draw_texture_rect(tex, Rect2(roundf(x / 2) * 2 - 48, roundf(y / 2) * 2 - 48, 96, 96), false, flash)
 	var usual: int = sim.drones() - (4 if sim.swarm else 0)
-	for i in sim.drones():
+	for i in (0 if struck else sim.drones()):
 		var at := sim.perch(i)
 		var half := 7.0
 		if i >= usual:  # the swarm's drones are bigger, with a gold glow
@@ -641,11 +654,14 @@ func _top(ci: CanvasItem) -> void:
 	# how long Frenzy and Drone swarm have left, under the drill
 	var row_y: float = sh.y + 30
 	for e in [[sim.frenzy, sim.lasting(Sim.FRENZY), Color("ff4a3a")], [sim.swarm, sim.lasting(Sim.SWARM), Color("ffcc33")]]:
-		if e[0] <= 0:
+		if e[0] <= 0 or struck:
 			continue
 		ci.draw_rect(Rect2(sh.x - 23, row_y - 1, 46, 6), Color(0.08, 0.05, 0.08, 0.85))
 		ci.draw_rect(Rect2(sh.x - 22, row_y, 44.0 * e[0] / e[1], 4), e[2])
 		row_y += 8
+	_blast(ci)
+	if struck:
+		_wreck(ci, tex, Vector2(x, y))
 	_capsule(ci)
 	if sim.gear.aim == "stick" and not sim.warping:  # the fixed joystick, lit while a thumb is on it
 		var held: bool = sim.stick != null
@@ -665,6 +681,90 @@ func _top(ci: CanvasItem) -> void:
 			for k in 4:
 				var d := Vector2.from_angle(k * TAU / 4)
 				ci.draw_line(aim + d * 6.0, aim + d * 14.0, Color.WHITE, 1.5)
+
+## the boss's last word: a jagged red bolt that reaches the drill and stays on it
+func _strike(ci: CanvasItem, from_: Vector2, to: Vector2) -> void:
+	var reach := clampf(sim.lost_t / 10.0, 0.0, 1.0)
+	var side := (to - from_).orthogonal().normalized()
+	var p := PackedVector2Array([from_])
+	for i in range(1, 9):
+		var f := i / 9.0 * reach
+		p.append(from_.lerp(to, f) + side * (Sim.hashf(i, sim.lost_t / 3, 41) - 0.5) * 22.0)
+	p.append(from_.lerp(to, reach))
+	for layer in [[15.0, Color(1, 0.15, 0.25, 0.3)], [7.0, Color(1, 0.3, 0.45, 0.85)], [2.5, Color(1, 0.93, 0.95)]]:
+		ci.draw_polyline(p, layer[1], layer[0])
+	_soft(ci, from_, 26.0, Color(1, 0.3, 0.4, 0.8))
+	if reach >= 1.0:
+		_soft(ci, to, 20.0 + 20.0 * sim.lost_t / Sim.DIE_HIT, Color(1, 0.4, 0.35, 0.85))
+
+## three rings of fire, white at the heart
+func _fire(ci: CanvasItem, at: Vector2, r: float, a: float) -> void:
+	_soft(ci, at, r, Color(1, 0.42, 0.12, 0.85 * a))
+	_soft(ci, at, r * 0.62, Color(1, 0.85, 0.4, a))
+	_soft(ci, at, r * 0.3, Color(1, 1, 1, a))
+
+## a broken boss: a white beat, then every block of it flies apart while fire goes off across it
+func _blast(ci: CanvasItem) -> void:
+	var b = sim.boom
+	if b == null:
+		return
+	var t: float = b.t
+	var z: Dictionary = Data.BOSSES[b.kind]
+	var art: Array = z.art
+	var w: int = art[0].length()
+	var px := Data.BOSS_PIX
+	var mid := Vector2(b.x, b.y)
+	var from_ := mid - Vector2(w, art.size()) * px / 2.0
+	var go := maxf(0.0, t - 5.0)
+	var fade := 1.0 - smoothstep(46.0, float(Sim.BOOM_T), t)
+	var size := px * clampf(1.7 - go / 70.0, 0.6, 1.5)
+	for y in art.size():
+		for x in w:
+			var ink = z.ink.get(art[y][x])
+			if ink == null:
+				continue
+			var p := from_ + Vector2((w - 1 - x if b.flip else x) + 0.5, y + 0.5) * px
+			var k := Sim.hashf(x, y, 7)
+			var k2 := Sim.hashf(x, y, 8)
+			var out := (p - mid).normalized() + Vector2(k2 - 0.5, k - 0.5) * 0.9
+			var at := p + out * (1.0 + 3.0 * k2) * go * (1.0 - go * 0.004) + Vector2(0, 0.028 * go * go)
+			var col: Color = Color.WHITE if t < 6.0 else (ink as Color).lerp(Color("ffb347"), clampf((26.0 - t) / 18.0, 0.0, 1.0))
+			ci.draw_rect(Rect2(at - Vector2(size, size) / 2.0, Vector2(size, size)), Color(col, fade))
+	for i in 5:  # one big one, then four more across the body
+		var since := t - i * 6.0
+		if since < 0.0 or since > 24.0:
+			continue
+		var off := Vector2.ZERO if i == 0 else Vector2((Sim.hashf(i, 1, b.kind) - 0.5) * 72.0, (Sim.hashf(i, 2, b.kind) - 0.5) * 40.0)
+		var a := 1.0 - (since / 24.0) * (since / 24.0)
+		_fire(ci, mid + off, (44.0 + since * 4.6) if i == 0 else (22.0 + since * 2.2), a)
+		_fire(ci, mid + off, (22.0 + since * 2.0) if i == 0 else (10.0 + since), a)
+
+## the drill blowing apart where it was hit
+func _wreck(ci: CanvasItem, tex: Texture2D, mid: Vector2) -> void:
+	var s: float = sim.lost_t - Sim.DIE_HIT
+	if sim.lost_t >= 999:
+		return
+	var img := tex.get_image()
+	var fade := 1.0 - smoothstep(45.0, 80.0, s)
+	for y in range(0, img.get_height(), 2):
+		for x in range(0, img.get_width(), 2):
+			var col := img.get_pixel(x, y)
+			if col.a == 0:
+				col = img.get_pixel(x + 1, y + 1)
+			if col.a == 0:
+				continue
+			var p := mid + (Vector2(x + 1, y + 1) - Vector2(img.get_size()) / 2.0) * 2.0
+			var k := Sim.hashf(x, y, 17)
+			var out := (p - mid).normalized() + Vector2(Sim.hashf(x, y, 18) - 0.5, k - 0.5)
+			var at := p + out * (0.7 + 2.6 * k) * s * (1.0 - s * 0.004) + Vector2(0, 0.022 * s * s - 0.6 * s)
+			ci.draw_rect(Rect2(at - Vector2(2, 2), Vector2(4, 4)), Color(col.lerp(Color("ff7a3a"), clampf((14.0 - s) / 14.0, 0.0, 1.0)), fade))
+	for i in 3:
+		var since := s - i * 8.0
+		if since >= 0.0 and since <= 24.0:
+			var off := Vector2.ZERO if i == 0 else Vector2((Sim.hashf(i, 3, 2) - 0.5) * 44.0, (Sim.hashf(i, 4, 2) - 0.5) * 36.0)
+			_fire(ci, mid + off, (18.0 + since * 2.6) if i == 0 else (8.0 + since * 1.4), 1.0 - since / 24.0)
+	if s < 8.0:
+		ci.draw_rect(Rect2(0, sim.cam, W, H), Color(1, 0.9, 0.85, 0.45 * (1.0 - s / 8.0)))
 
 ## the card for new ground: slides in below the fight and above the joystick, then fades
 func _title_card(ci: CanvasItem) -> void:

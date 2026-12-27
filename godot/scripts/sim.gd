@@ -23,6 +23,9 @@ const FRENZY := 600       # ticks each power-up lasts
 const SWARM := 720
 const STOP := 720
 const FRENZY_X := 2.5     # all damage during Frenzy
+const DIE_HIT := 34       # ticks from losing to the boss's strike landing
+const DIE_SHOW := 115     # and to the screen that says so
+const BOOM_T := 90        # how long a broken boss takes to blow apart
 const WEAK := 1.5          # laser damage while your aim runs through the glowing patch
 const WEAK_REACH := 90.0   # how far past the first block it stops on the aim still counts
 const BANG_BOSS := 0.45   # share of a boss's health Big bang takes, on any difficulty
@@ -69,6 +72,8 @@ var boss_hp := 0.0
 var boss_t := 0          # ticks this fight has run; -1 if it began before fights were timed
 var boss_hot := false     # a laser is on the creature
 var stream_on := false    # one of the steady beams is stopping on it
+var lost_t := 999         # ticks since the boss beat you; high for a save that was already lost
+var boom = null           # a boss blowing apart: what, where and for how long
 var boss_weak := false   # your aim is running through its glowing patch
 var stream_weak := false
 var tap_weak := 0
@@ -685,6 +690,10 @@ func _boss_tick() -> void:
 		_boss_break(boss_at)
 	elif boss_t >= boss_time():
 		boss_lost = boss_at
+		lost_t = 0
+		beams = []
+		bolts = []
+		stream = []
 		cap = null
 		buzz.emit(300)
 		_play(70, 0.8, 0.2, "sine", 30)
@@ -810,6 +819,7 @@ func _boss_break(r0: int) -> void:
 	_show_hits()  # the last blow
 	boss_hot = false
 	var at := boss_spot()  # read before the fight is put away
+	boom = {"kind": beast(r0), "x": at.x, "y": at.y, "flip": boss_flip(), "t": 0}
 	var won := boss_kind > 0  # a hard one beaten
 	var mastered := _log_boss(r0)
 	stop = 0
@@ -829,8 +839,11 @@ func _boss_break(r0: int) -> void:
 		banner_text = "%s mastery %d of %d" % [Data.BOSSES[beast(r0)].name, mastery(int(gear.log[str(beast(r0))].n)), MASTERY.size()]
 	var won_points := points + mastered
 	note = "+%d skill point%s, +%d bolts" % [won_points, "" if won_points == 1 else "s", parts] if won_points else "+%d bolts" % parts
-	shake = 14
+	shake = 20
 	rings.append({"x": at.x, "y": at.y, "r": 10.0, "m": 160.0, "c": Color8(255, 150, 230), "f": true})
+	rings.append({"x": at.x, "y": at.y, "r": 4.0, "m": 110.0, "c": Color8(255, 170, 60), "f": true})
+	rings.append({"x": at.x, "y": at.y, "r": 1.0, "m": 220.0, "c": Color.WHITE, "f": false})
+	_play(150, 1.0, 0.34, "noise", 35)
 	for i in 60:
 		var a := r_() * TAU
 		var v := 1.0 + r_() * 3
@@ -1199,6 +1212,8 @@ func lob(h: Dictionary, auto := false) -> void:
 
 func fire(x: float, y: float) -> void:
 	## one tap, at world position x, y
+	if boss_lost:
+		return
 	taps += 1
 	chain = 0
 	var h := aim_rock(ray(x, y))
@@ -1639,6 +1654,8 @@ func _retry(r0: int) -> void:
 	rock0 = int(gear.st.rock)
 
 func _reset_dive() -> void:
+	lost_t = 999
+	boom = null
 	gear.best0 = gear.best  # the depth this dive has to beat
 	boss_lost = 0
 	base_m = 0
@@ -1727,6 +1744,18 @@ func step() -> void:
 	tick += 1
 	_powers()
 	_boss_tick()
+	if boom != null:
+		boom.t += 1
+		if boom.t > BOOM_T:
+			boom = null
+	if boss_lost and lost_t < DIE_SHOW:
+		lost_t += 1
+		if lost_t == DIE_HIT:
+			shake = 18
+			buzz.emit(400)
+			_play(170, 0.8, 0.34, "noise", 40)
+			rings.append({"x": ship.x, "y": ship.y, "r": 6.0, "m": 120.0, "c": Color8(255, 150, 70), "f": true})
+			rings.append({"x": ship.x, "y": ship.y, "r": 1.0, "m": 180.0, "c": Color.WHITE, "f": false})
 	if ch_t > 0:
 		ch_t -= 1
 		if ch_t == 0:
@@ -1749,7 +1778,7 @@ func step() -> void:
 		var at := cell(ship.x + d.x * 20, ship.y + d.y * 20)
 		area(at.x, at.y, 2.4, raw(0) * 0.72 * gm(1) * 9 * 1.5)
 	cam += (front * CS - 224 - cam) * 0.06
-	if ship.y > -70:
+	if ship.y > -70 and not boss_lost:
 		bore()
 	else:
 		stream = []
@@ -1810,7 +1839,8 @@ func step() -> void:
 			if fall.n > 9:
 				txt.append({"x": clampf(fall.x / fall.n, 95, 205), "y": fall.y / fall.n, "l": 70, "s": "Collapse +" + Data.fmt(fall.v), "c": Color.WHITE, "big": true})
 			fall = {"n": 0, "v": 0.0, "x": 0.0, "y": 0.0, "t": 0}
-	_drones()
+	if not boss_lost:
+		_drones()
 	_projectiles()
 	_pickups()
 	_effects()

@@ -610,15 +610,15 @@ func _boss_words(ci: CanvasItem) -> void:
 			ci.draw_string_outline(font, hint, words, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
 			ci.draw_string(font, hint, words, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color("fff27a") if sim.boss_weak else Color.WHITE)
 
-## the power-up floating down, blinking when it is nearly gone
-func _capsule(ci: CanvasItem) -> void:
-	if sim.cap == null or sim.warping or (sim.cap.t > Sim.POW_STAYS - 2.0 and int(sim.cap.t * 8) % 2):
-		return
-	var z: Array = Data.POWERS[sim.cap.kind]
-	var col: Color = z[2]
-	var at: Vector2 = sim.cap_at() + Vector2(0, sim.cam)
-	_soft(ci, at, 34.0, Color(col.r, col.g, col.b, 0.55))
-	ci.draw_circle(at, 18.0, Color("160c18"))
+## how solid the floating power-up still is
+func _cap_alpha() -> float:
+	return lerpf(0.15, 1.0, clampf((Sim.POW_STAYS - sim.cap.t) / Sim.POW_FADE, 0.0, 1.0))
+
+func _power(ci: CanvasItem, k: int, at: Vector2, a: float, glow: float) -> void:
+	var z: Array = Data.POWERS[k]
+	var col := Color(z[2], a)
+	_soft(ci, at, 34.0, Color(col, glow * a))
+	ci.draw_circle(at, 18.0, Color(Color("160c18"), a))
 	ci.draw_arc(at, 18.0, 0, TAU, 32, col, 2.5)
 	var art: Array = z[3]
 	for y in art.size():
@@ -626,14 +626,38 @@ func _capsule(ci: CanvasItem) -> void:
 			if art[y][x] != ".":
 				ci.draw_rect(Rect2(at + Vector2(x - 4.5, y - 4.5) * 2.6, Vector2.ONE * 2.6), col)
 
+## the power-up floating down, fading as it runs out
+func _capsule(ci: CanvasItem) -> void:
+	if sim.cap != null and not sim.warping:
+		_power(ci, sim.cap.kind, sim.cap_at() + Vector2(0, sim.cam), _cap_alpha(), 0.55)
+
+## the place beside the joystick where one power-up waits to be used
+func _slot(ci: CanvasItem) -> void:
+	if sim.warping:
+		return
+	var at: Vector2 = sim.slot_at() + Vector2(0, sim.cam)
+	var k: int = sim.slot()
+	if k < 0 or sim.slot_t > 0:  # empty: a faint dashed ring
+		ci.draw_circle(at, 18.0, Color(0, 0, 0, 0.3))
+		for i in 10:
+			ci.draw_arc(at, 18.0, i * TAU / 10, (i + 0.55) * TAU / 10, 5, Color(1, 1, 1, 0.4), 1.5)
+	if k < 0:
+		return
+	if sim.slot_t > 0:
+		at = (sim.slot_from + Vector2(0, sim.cam)).lerp(at, smoothstep(0.0, 1.0, 1.0 - float(sim.slot_t) / Sim.SLOT_FLY))
+	_power(ci, k, at, 1.0, 0.45 + 0.2 * sin(sim.tick * 0.08))
+	if sim.slot_t == 0:
+		_label(ci, Vector2(196, at.y - 25), Data.POWERS[k][0], HORIZONTAL_ALIGNMENT_RIGHT, 100, 11, Color.WHITE)
+
 
 func _words(ci: CanvasItem) -> void:
 	_boss_words(ci)
 	if sim.cap != null and not sim.warping:
 		var mark: Vector2 = sim.cap_at()
 		var under := Vector2(clampf(mark.x, 40.0, 260.0) - 150.0, mark.y + sim.cam + 31.0)  # its name stays on screen
-		ci.draw_string_outline(font, under, Data.POWERS[sim.cap.kind][0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
-		ci.draw_string(font, under, Data.POWERS[sim.cap.kind][0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color.WHITE)
+		var a := _cap_alpha()
+		ci.draw_string_outline(font, under, Data.POWERS[sim.cap.kind][0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85 * a))
+		ci.draw_string(font, under, Data.POWERS[sim.cap.kind][0], HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color(1, 1, 1, a))
 	_floating(ci)
 
 func _top(ci: CanvasItem) -> void:
@@ -671,6 +695,7 @@ func _top(ci: CanvasItem) -> void:
 	if struck:
 		_wreck(ci, tex, Vector2(x, y))
 	_capsule(ci)
+	_slot(ci)
 	if sim.gear.aim == "stick" and not sim.warping:  # the fixed joystick, lit while a thumb is on it
 		var held: bool = sim.stick != null
 		var from_: Vector2 = sim.stick_at + Vector2(0, sim.cam)

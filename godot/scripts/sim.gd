@@ -18,7 +18,8 @@ const SWARM_HIT := 4.0    # during Drone swarm every drone's shot on rock is thi
 const SWARM_BOSS := 7.0   # and the drones' part of the damage on a boss is this many times bigger
 const AIMED := 1.8
 const POW_STAYS := 8.0    # real seconds a capsule floats before it is gone
-const POW_AUTO := 5.0     # and how long auto play leaves it for you to tap
+const POW_FADE := 3.0     # it fades over the last of them
+const SLOT_FLY := 16      # ticks a capsule takes to reach the slot
 const FRENZY := 600       # ticks each power-up lasts
 const SWARM := 720
 const STOP := 720
@@ -83,6 +84,8 @@ var stream_weak := false
 var tap_weak := 0
 var tap_on := 0           # ticks a tapped beam that struck it is still showing
 var cap = null            # the capsule in the air: {kind, t, x}
+var slot_t := 0           # ticks left of a capsule flying to the slot, and where it was tapped
+var slot_from := Vector2.ZERO
 var cap_in := 75.0        # real seconds of digging until the next one
 var frenzy := 0
 var swarm := 0
@@ -146,7 +149,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "slot": -1, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -723,7 +726,7 @@ func _boss_tick() -> void:
 		var roll := r_()
 		boss_kind = 0 if roll < BOSS_HARDS[0][1] else (1 if roll < BOSS_HARDS[0][1] + BOSS_HARDS[1][1] else 2)
 		boss_hard = lerpf(BOSS_HARDS[boss_kind][2], BOSS_HARDS[boss_kind][3], r_())
-		boss_pow = frenzy > 0
+		boss_pow = frenzy > 0 or swarm > 0
 		boss_cap = false
 		boss_stray = 0.0
 		hurt.fill(0)
@@ -1003,7 +1006,30 @@ func cap_at() -> Vector2:
 func tap_cap(p: Vector2) -> bool:
 	if cap == null or warping or boom != null or p.distance_to(cap_at()) > 30.0:
 		return false
-	use_cap()
+	if slot() < 0:
+		gear.slot = cap.kind
+		slot_from = cap_at()
+		slot_t = SLOT_FLY
+		cap = null
+		buzz.emit(30)
+		_play(pit(16), 0.2, 0.08, "sine")
+	elif use_power(cap.kind):  # no room for a second one: it goes off at once
+		cap = null
+	return true
+
+## the power-up put by, or -1. It is kept until used, through new dives and closing the game
+func slot() -> int:
+	return int(gear.slot)
+
+## to the right of the joystick, under the thumb
+func slot_at() -> Vector2:
+	return Vector2(276.0, stick_at.y)
+
+func tap_slot(p: Vector2) -> bool:
+	if slot() < 0 or warping or p.distance_to(slot_at()) > 24.0:
+		return false
+	if use_power(slot()):
+		gear.slot = -1
 	return true
 
 func _drop() -> void:
@@ -1013,9 +1039,13 @@ func _drop() -> void:
 	cap = {"kind": kinds[int(r_() * kinds.size())], "t": 0.0, "x": (48.0 if r_() < 0.5 else 252.0) if boss_at else 60.0 + r_() * 180.0}
 	_play(pit(14), 0.35, 0.07, "sine")
 
-func use_cap() -> void:
-	var k: int = cap.kind
-	cap = null
+## false, and nothing is spent, when it would do nothing now
+func use_power(k: int) -> bool:
+	if boom != null or boss_lost:
+		return false
+	if k == 3 and (boss_at == 0 or boss_limit() <= 0):
+		txt.append({"x": 150.0, "y": ship.y + 100, "l": 90, "s": "Time stop is for boss fights", "c": Data.POWERS[3][2], "big": false})
+		return false
 	if boss_at:
 		boss_pow = true
 	match k:
@@ -1039,6 +1069,7 @@ func use_cap() -> void:
 	note = Data.POWERS[k][1]
 	buzz.emit(40)
 	_play(pit(12), 0.3, 0.1)
+	return true
 
 ## on rock: everything inside a circle centred under the drill, BANG_R metres out
 func _big_bang() -> void:
@@ -1058,17 +1089,14 @@ func _powers() -> void:
 	frenzy = maxi(0, frenzy - 1)
 	swarm = maxi(0, swarm - 1)
 	stop = maxi(0, stop - 1)
-	if warping:
+	slot_t = maxi(0, slot_t - 1)
+	if warping or quiet:  # nobody could tap one behind a menu, so they wait
 		return
 	var s := 1.0 / (60.0 * speed)  # real seconds in one tick
 	if cap != null:
 		cap.t += s
-		if gear.auto and cap.t >= POW_AUTO:
-			use_cap()
-		elif cap.t >= POW_STAYS:
+		if cap.t >= POW_STAYS:
 			cap = null
-		return
-	if quiet and not gear.auto:  # nobody could tap it behind a menu
 		return
 	if boss_at:
 		fight_s += s

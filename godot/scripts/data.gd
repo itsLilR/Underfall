@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.21"
-const NEWS := ["Laser, arc, mortar and drones now do about the same damage", "Each weapon has a set: two pieces give it 25% more damage", "Fewer and smaller red gem blasts, lighter falling rock", "New boss, dive and warp sounds, and volume sliders in Settings"]
+const VER := "2.22"
+const NEWS := ["Tap a power-up to keep it, then tap its slot beside the joystick to use it", "Power-ups you leave alone fade away: auto play no longer takes them", "The slot keeps its power-up through new dives"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

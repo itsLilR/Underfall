@@ -117,6 +117,7 @@ const CRATER := 2.0  # how far a red gem breaks, in blocks
 const GEMS := 0.7    # how often they turn up
 const HIST := 10  # dive depths kept for the Records page
 const MASTERY := [5, 15, 30]  # beats of one boss that each pay a skill point
+const TROPHY_AT := 30  # and beats that earn its trophy, a small boost for good (Data.TROPHIES)
 const SLOW := 20  # metres a minute: full boost
 const MARKS := 19  # a depth mark every 10 s, so the speed is averaged over 3 minutes
 const PERCH := [Vector2(-31, 0), Vector2(31, 0), Vector2(-48, -10), Vector2(48, -10), Vector2(-31, 19), Vector2(31, 19), Vector2(-48, 9), Vector2(48, 9), Vector2(-66, -1), Vector2(66, -1), Vector2(-66, 17), Vector2(66, 17)]
@@ -149,7 +150,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "slot": -1, "slot_side": "right", "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "slot": -1, "memory": -1, "slot_side": "right", "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -280,7 +281,22 @@ func set_worn(k: int) -> int:
 	return worn
 
 func has_set(k: int, need: int) -> bool:
-	return set_worn(k) >= need
+	return set_worn(k) >= need or (need == 2 and int(gear.memory) == k and all_pieces())
+
+## every gear piece found, which opens Set memory
+func all_pieces() -> bool:
+	return gear.own.all(func(v): return int(v) == (1 << Data.PIECES) - 1)
+
+## the set whose two-piece bonus counts without wearing it, or -1. It does not add to a worn one
+func memory() -> int:
+	return int(gear.memory) if all_pieces() else -1
+
+## how often a boss has been beaten, and whether that has earned its trophy
+func beats(k: int) -> int:
+	return int(gear.log.get(str(k), {}).get("n", 0))
+
+func trophy(k: int) -> bool:
+	return beats(k) >= TROPHY_AT
 
 ## the set for each weapon, in the order damage is counted: laser, arc, mortar, drones
 const SET_OF := [Data.HUNTER, Data.TEMPEST, Data.INFERNO, Data.SWARM_SET]
@@ -326,6 +342,10 @@ func mult(r: int) -> float:
 
 func tough(r: int) -> float:
 	return HP * pow(1.011, maxi(0, r - int(gear.push)))
+
+## the same for rock, which the Stone titan's trophy softens (a boss's health is not touched)
+func rock_tough(r: int) -> float:
+	return tough(r) * (0.95 if trophy(2) else 1.0)
 
 func raw(i: int) -> float:
 	return Data.GUNS[i].b * pow(1.26, guns[i] - 1) * pow(2.0, int(guns[i] / 10)) * deep_x()
@@ -400,7 +420,7 @@ func row(r: int) -> Row:
 	if q != null:
 		return q
 	q = Row.new()
-	var tf := tough(r)
+	var tf := rock_tough(r)
 	var ground := layer_of(r)
 	for c in C:
 		var t := 0
@@ -471,7 +491,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	stat("rock")
 	if t == 2:
 		stat("gold")
-	var v: float = [0, 1, 7, 2, 3, 6][t] * mult(r) * b * (over_gold() if over else 1) * (pow(1.6, n("gold")) * (1 + 0.5 * pc(3, 2)) if t == 2 else 1.0) * gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x() * (1.0 + 0.05 * n("riches")) * (1.15 if has_set(Data.PROSPECT, 2) else 1.0)
+	var v: float = [0, 1, 7, 2, 3, 6][t] * mult(r) * b * (over_gold() if over else 1) * (pow(1.6, n("gold")) * (1 + 0.5 * pc(3, 2)) if t == 2 else 1.0) * gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x() * (1.0 + 0.05 * n("riches")) * (1.15 if has_set(Data.PROSPECT, 2) else 1.0) * (1.1 if trophy(1) else 1.0)
 	var x := cx(c)
 	var y := cy(r)
 	var hu: float = Data.LAYERS[posmod(floori(float(r) / Data.LAY), 5)][1]
@@ -508,7 +528,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	elif t == 4 and not over:
 		charge += 1
 		if charge >= cells_needed():
-			over = 420 + (n("over") + pc(2, 3)) * 180 + sk("s5") * 60
+			over = 420 + (n("over") + pc(2, 3)) * 180 + sk("s5") * 60 + (120 if trophy(4) else 0)
 			over_full = over
 			over_room = over  # so it can at most double
 			charge = 0
@@ -829,7 +849,7 @@ func boss_limit() -> int:
 
 ## ticks to break a boss in: the Boss clock skill adds a second a level
 func boss_time() -> int:
-	return BOSS_TIME + 60 * sk("k1") + (180 if has_set(Data.HUNTER, 4) else 0)
+	return BOSS_TIME + 60 * sk("k1") + (180 if has_set(Data.HUNTER, 4) else 0) + (300 if trophy(0) else 0)
 
 ## ticks a timed power-up lasts: the Long power-ups skill adds a second a level
 func lasting(base: int) -> int:
@@ -917,6 +937,9 @@ func _boss_break(r0: int) -> void:
 		banner_text = "%s mastery %d of %d" % [Data.BOSSES[beast(r0)].name, mastery(int(gear.log[str(beast(r0))].n)), MASTERY.size()]
 	var won_points := points + mastered
 	note = "+%d skill point%s, +%d bolts" % [won_points, "" if won_points == 1 else "s", parts] if won_points else "+%d bolts" % parts
+	if beats(beast(r0)) == TROPHY_AT:
+		banner_text = "%s trophy" % Data.BOSSES[beast(r0)].name
+		note = Data.TROPHIES[beast(r0)]
 	shake = 8
 	buzz.emit(120)
 	_play(220, 0.25, 0.12, "noise", 60)
@@ -1104,7 +1127,7 @@ func _powers() -> void:
 			boss_cap = true
 			_drop()
 		return
-	cap_in -= s * (1.5 if layer_of(front) == 4 else 1.0)  # Amber root: capsules come sooner
+	cap_in -= s * (1.5 if layer_of(front) == 4 else 1.0) * (1.15 if trophy(3) else 1.0)  # Amber root and the Gloom moth's trophy: capsules come sooner
 	if cap_in <= 0:
 		cap_in = 60.0 + r_() * 30.0
 		_drop()
@@ -1277,7 +1300,7 @@ func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vecto
 					continue
 				var q := row(r + v)
 				var t: int = q.t[c + u]
-				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < STRENGTH[t] * tough(r + v) * 0.99 else 0)
+				var s := sqrt(u * u + v * v) + r_() * 7 - (9 if t > 1 else 0) - (5 if q.h[c + u] < STRENGTH[t] * rock_tough(r + v) * 0.99 else 0)
 				if s < bs:
 					bs = s
 					best = Vector2i(c + u, r + v)
@@ -2335,7 +2358,7 @@ func _unpack_rock(saved: Array) -> void:
 			if t == 6:
 				t = 0  # the slab a boss had before 2.4.1
 			if t and (q.t[c] != t or q.m[c] <= 0):
-				q.m[c] = STRENGTH[t] * tough(r)  # rock that fell here
+				q.m[c] = STRENGTH[t] * rock_tough(r)  # rock that fell here
 			q.t[c] = t
 			q.h[c] = q.m[c] * b[c * 2 + 1] / 255.0 if t else 0.0
 

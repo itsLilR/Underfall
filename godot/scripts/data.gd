@@ -182,6 +182,9 @@ const DECK := [
 ## offered only when every perk above is maxed; no limit
 const REPEAT := [["power", "Overcharge", 9999, 0], ["riches", "Rich veins", 9999, 0], ["cache", "Bolt cache", 9999, 0]]
 
+## kept for good once a boss has been beaten Sim.TROPHY_AT times, in the order of BOSSES
+const TROPHIES := ["5 s more on every boss clock", "10% more gold", "All rock is 5% softer", "Power-ups come 15% sooner", "Overdrive lasts 2 s longer"]
+
 const PIECES := 6  # per gear slot
 const INFERNO := 0
 const TEMPEST := 1

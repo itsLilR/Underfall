@@ -1116,9 +1116,10 @@ func show_settings() -> void:
 		_switch("Vibration", "", sim.gear.vib, func(): _toggle("vib"))])))
 	var aim := _segments([["stick", "Joystick"], ["drag", "Drag"]], sim.gear.aim, func(k): _option("aim", k))
 	var look := _segments([["smooth", "Smooth"], ["blocks", "Blocks"]], sim.gear.look, func(k): _option("look", k))
-	for c in [aim, look]:
+	var side := _segments([["left", "Left"], ["right", "Right"]], sim.gear.slot_side, func(k): _option("slot_side", k))
+	for c in [aim, side, look]:
 		c.custom_minimum_size.x = 186
-	v.add_child(_section("Controls and look", _group([_line("Aim", "", aim), _line("Rock look", "", look)])))
+	v.add_child(_section("Controls and look", _group([_line("Aim", "", aim), _line("Power-up slot", "", side), _line("Rock look", "", look)])))
 	v.add_child(_section("App", _group([_version(), _tap_line("Move save", "", _arrow(), func(): m.open_screen(8))])))
 	sc.set_deferred("scroll_vertical", old)
 

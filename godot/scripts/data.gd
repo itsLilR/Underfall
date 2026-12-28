@@ -2,7 +2,7 @@ class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
 const VER := "2.22"
-const NEWS := ["Tap a power-up to keep it, then tap its slot beside the joystick to use it", "Power-ups you leave alone fade away: auto play no longer takes them", "The slot keeps its power-up through new dives", "Boss fights show your real damage, not a percentage"]
+const NEWS := ["Tap a power-up to keep it, then tap its slot beside the joystick to use it", "Power-ups you leave alone fade away: auto play no longer takes them", "Put the slot on the left or right in Settings; it keeps its power-up through new dives", "Boss fights show your real damage, not a percentage"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

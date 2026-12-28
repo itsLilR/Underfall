@@ -149,7 +149,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "slot": -1, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "slot": -1, "slot_side": "right", "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -1021,9 +1021,9 @@ func tap_cap(p: Vector2) -> bool:
 func slot() -> int:
 	return int(gear.slot)
 
-## to the right of the joystick, under the thumb
+## beside the joystick, on the side picked in Settings
 func slot_at() -> Vector2:
-	return Vector2(276.0, stick_at.y)
+	return Vector2(24.0 if gear.slot_side == "left" else 276.0, stick_at.y)
 
 func tap_slot(p: Vector2) -> bool:
 	if slot() < 0 or warping or p.distance_to(slot_at()) > 24.0:

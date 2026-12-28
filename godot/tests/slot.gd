@@ -28,6 +28,15 @@ func _tap(p: Vector2, second := false) -> void:
 		e.position = root.get_final_transform() * main.view.to_global(p)
 		Input.parse_input_event(e)
 
+func _find(n: Node, text: String) -> Label:
+	for c in n.get_children():
+		if c is Label and c.text == text:
+			return c
+		var got := _find(c, text)
+		if got:
+			return got
+	return null
+
 func _shot(n: String) -> void:
 	root.get_texture().get_image().save_png(out + "/" + n + ".png")
 
@@ -118,6 +127,23 @@ func _frame() -> void:
 			_shot("damage")
 			sim.gear.slot = 0
 			sim.cap = null
+			_ok("the slot starts on the right", sim.slot_at().x > 200)
+			main.open_screen(4)
+			main.ui.screen.get_meta("sc").set_deferred("scroll_vertical", 9999)
+		1290:
+			_shot("settings")
+			var left := _find(main.ui.screen, "Left")
+			_tap(main.view.to_local(left.get_global_rect().get_center()))
+		1300:
+			_ok("Settings moves it to the left", sim.gear.slot_side == "left" and sim.slot_at().x < 100)
+			main.close()
+		1310:
+			_shot("left")
+			sim.frenzy = 0
+			_tap(sim.slot_at())
+		1315:
+			_ok("and it is used from there", sim.frenzy > 0 and sim.slot() == -1)
+			sim.gear.slot = 0
 			main.end_dive()
 			_ok("a new dive keeps it", sim.slot() == 0)
 			print("wrong: ", bad)

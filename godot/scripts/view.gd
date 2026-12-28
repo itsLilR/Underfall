@@ -647,7 +647,8 @@ func _slot(ci: CanvasItem) -> void:
 		at = (sim.slot_from + Vector2(0, sim.cam)).lerp(at, smoothstep(0.0, 1.0, 1.0 - float(sim.slot_t) / Sim.SLOT_FLY))
 	_power(ci, k, at, 1.0, 0.45 + 0.2 * sin(sim.tick * 0.08))
 	if sim.slot_t == 0:
-		_label(ci, Vector2(196, at.y - 25), Data.POWERS[k][0], HORIZONTAL_ALIGNMENT_RIGHT, 100, 11, Color.WHITE)
+		var left: bool = sim.gear.slot_side == "left"
+		_label(ci, Vector2(4 if left else 196, at.y - 25), Data.POWERS[k][0], HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT, 100, 11, Color.WHITE)
 
 
 func _words(ci: CanvasItem) -> void:

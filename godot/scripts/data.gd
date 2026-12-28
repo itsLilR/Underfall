@@ -2,7 +2,7 @@ class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
 const VER := "2.20"
-const NEWS := ["Bosses, losing the drill, ending a dive and warping have their own sounds, and the music follows them", "Volume sliders for effects and music, in a tidier Settings page", "All lasers start from the tip of the drill"]
+const NEWS := ["Laser, arc, mortar and drones now do about the same damage", "Fewer and smaller red gem blasts, lighter falling rock", "Each weapon has a set: two pieces give it 25% more damage"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -145,7 +145,7 @@ const GUNS := [
 	{"n": "Drones", "b": 13.0, "cost": 85.0, "c": Color("c9f27b")},
 ]
 ## damage balance: lance, arc, mortar, drones, explosions, falling rock
-const BAL := [1.11, 2.06, 1.55, 4.4, 3.9, 8.5]
+const BAL := [3.22, 9.8, 7.95, 1.21, 3.9, 2.0]  # the four weapons come out about even, the laser a little ahead
 
 ## skills: m = most levels (999999 = no top), c = cost rule, up = any one of these opens it
 const TREE := {
@@ -190,11 +190,11 @@ const HUNTER := 3
 const SWARM_SET := 4
 ## gear sets: "at" is the piece in each slot (drill, hull, core, engine); "two" and "four" are what wearing that many gives
 const SETS := [
-	{"n": "Inferno", "c": "ff7a5a", "at": [1, 4, 1, 1], "two": "Mortar and explosions do 20% more damage", "four": "Every mortar shell bursts twice"},
-	{"n": "Tempest", "c": "8fb0ff", "at": [3, 1, 2, 3], "two": "Lightning does 20% more damage", "four": "Lightning strikes 30% more often"},
+	{"n": "Inferno", "c": "ff7a5a", "at": [1, 4, 1, 1], "two": "Mortar does 25% more damage", "four": "Every mortar shell bursts twice"},
+	{"n": "Tempest", "c": "8fb0ff", "at": [3, 1, 2, 3], "two": "Arc lightning does 25% more damage", "four": "Lightning strikes 30% more often"},
 	{"n": "Prospector", "c": "ffd35c", "at": [2, 3, 3, 2], "two": "15% more gold", "four": "Overdrive gives gold ×3 instead of ×2"},
-	{"n": "Hunter", "c": "c99bff", "at": [4, 2, 5, 4], "two": "15% more damage to bosses", "four": "3 s more on the boss clock"},
-	{"n": "Swarm", "c": "c8f07a", "at": [5, 5, 4, 5], "two": "One extra drone", "four": "Drones do 50% more damage"},
+	{"n": "Hunter", "c": "c99bff", "at": [4, 2, 5, 4], "two": "Laser does 25% more damage", "four": "15% more boss damage and 3 s more on the boss clock"},
+	{"n": "Swarm", "c": "c8f07a", "at": [5, 5, 4, 5], "two": "Drones do 25% more damage", "four": "One extra drone"},
 ]
 const PLAIN := "c4bbaa"  # the four starter pieces belong to no set
 
@@ -239,7 +239,7 @@ static func perk_text(k: String, l: int, sim) -> String:
 		"shell": return "Mortar shells: %d » %d" % [3 + l * 2, 5 + l * 2]
 		"big": return "Mortar: blast and damage +%d%% » +%d%%" % [l * 20, l * 20 + 20]
 		"drone":
-			var base: int = 2 + l + sim.bay() + sim.pc(2, 4) + (1 if sim.has_set(SWARM_SET, 2) else 0)
+			var base: int = 2 + l + sim.bay() + sim.pc(2, 4) + (1 if sim.has_set(SWARM_SET, 4) else 0)
 			return "Drones: %d » %d" % [base, base + 1]
 		"vol": return "Chance broken rock explodes: %.1f%% » %.1f%%" % [l * 0.6, l * 0.6 + 0.6]
 		"gold": return "Gold nugget value: +%d%% » +%d%%" % [roundi((pow(1.6, l) - 1) * 100), roundi((pow(1.6, l + 1) - 1) * 100)]

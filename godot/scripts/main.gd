@@ -44,9 +44,11 @@ func _ready() -> void:
 	_fill_screen()
 	ui.setup(self)
 	sfx.on = bool(sim.gear.snd)
+	volumes()
 	sfx.music(bool(sim.gear.mus))
 	sim.sound.connect(sfx.ping)
 	sim.gold_ting.connect(func(f): if open == 0: sfx.ting(f))
+	sim.moment.connect(_moment)
 	sim.dealt.connect(_deal)
 	sfx.stream(sim.pit(11), 0.3, 0.1, "triangle", 0.0)  # the perk pop-up sounds, made ahead
 	sfx.stream(sim.pit(16), 0.4, 0.12, "triangle", 0.0)
@@ -203,6 +205,7 @@ func end_dive() -> void:
 	sim.gear.warp_due = 2 if sim.retried else 1
 	set_paused(false)
 	_dive_done()
+	sfx.cue("best" if now.record else "end")
 	store()
 
 ## the summary of the dive just ended; the warp waits for Keep digging
@@ -255,6 +258,7 @@ func _warp_start() -> void:
 	sim.gear.warp_due = 0  # a save made from here on must not warp a second time
 	warp_from = sim.front
 	ui.show_warp()
+	sfx.cue("warp")
 
 ## digs on behind the warp screen until a window is slower than Sim.FAST. It is always over after
 ## WARP_S, wherever it has got to; the next warp carries on from there
@@ -280,7 +284,7 @@ func _warp_end() -> void:
 	if not sim.start_boss and not sim.retried:  # a boss warp or retry leaves the ordinary warp's record alone
 		sim.warp_done_at()
 		sim.warp_note()
-	chord(4, 0.06)
+	sfx.cue("land")
 	buzz(60)
 	sim.txt = []
 	sim.banner_text = "%d m" % sim.front
@@ -303,6 +307,25 @@ func ping(i: int, d: float, v: float, sine := false) -> void:
 func chord(count: int, v: float) -> void:
 	for i in count:
 		get_tree().create_timer(i * 0.08).timeout.connect(func(): ping(9 + i * 2, 0.4, v, true))
+
+## the Settings sliders have moved
+func volumes() -> void:
+	sfx.vol = float(sim.gear.vol_snd)
+	sfx.music_vol = float(sim.gear.vol_mus)
+
+func _moment(k: String) -> void:
+	if k == "lost":
+		sfx.dying = true  # the fight tune runs down with the drill
+	sfx.cue(k)
+
+## the tune that fits: none while the drill is lost, a boss goes up or the ship warps
+func _mood() -> void:
+	if open == 11 or sim.boss_lost or sim.boom != null:
+		sfx.mood(Sfx.HUSH)
+	elif open == 12:
+		sfx.mood(Sfx.DIG, true)
+	else:
+		sfx.mood(Sfx.FIGHT if sim.boss_at else Sfx.DIG)
 
 func buzz(ms: int) -> void:
 	if sim.gear.vib:
@@ -420,7 +443,7 @@ func restart() -> void:
 
 # ---- loop ----
 func _process(delta: float) -> void:
-	sfx.boss(sim.boss_at > 0 and not sim.warping)
+	_mood()
 	if open == 11:
 		_warp(delta)
 		return

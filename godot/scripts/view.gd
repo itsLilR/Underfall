@@ -416,8 +416,8 @@ func _things(ci: CanvasItem) -> void:
 
 func _from(o: float) -> Vector2:
 	var s: Dictionary = sim.ship
-	var d := _bit_end() * 1.12 - 1.5 if o == 0 else Sim.TIP - 8
-	var side := clampf(o, -1, 1) * 4
+	var d := _bit_end() * 1.12 - 1.5  # one point: every laser leaves from it and they spread out from there
+	var side := 0.0
 	if sim.pc(0, 3) and o != 0:  # Twin bit: the sprite is drawn at 1.12 of its own units, tips 31 down
 		d = 31.0 * 1.12 - 1.5
 		side = signf(o) * TWIN_X * 1.12

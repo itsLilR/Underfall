@@ -31,7 +31,7 @@
 | 🪨 | **Ground layers** | A new one every 100 m. Blue cells charge Overdrive, and the bar at the top shows how long it has left; each one caught while it runs adds a second, up to double its length. Cobalt deep has more blue cells, Moss vault more gold, Rose quartz more red gems and Amber root more power-ups. Rust shelf is plain ground. A title card names each one and its bonus as you arrive |
 | 📖 | **Boss log** | On the Awards page: the five bosses, unlocked as you beat them, with how often, your best time and the deepest one. Beating one 5, 15 and 30 times pays a skill point each time |
 | 📊 | **Records** | On the Awards page: your best depth, lifetime totals, and your last ten dives as bars (counted from 2.18) |
-| 🎵 | **Music** | One looping tune for digging and a faster one for boss fights, off until you switch it on in Settings |
+| 🎵 | **Sound and music** | One looping tune for digging and a faster one for boss fights. The music makes room for the big moments (a boss appearing or blowing up, losing the drill, ending a dive, warping), which have their own sounds. Effects and music each have a volume and a switch in Settings, and both start off |
 | 🌙 | **Away rewards** | Gold, bolts and XP while the game is closed |
 | 🔄 | **Updates itself** | New versions arrive inside the app, signature checked |
 | 💾 | **Saves** | On the phone, backed up before each update. Move your save to another device as a file (Settings, Move save) |

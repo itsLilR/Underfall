@@ -113,6 +113,9 @@ func _frame() -> void:
 			_tap(sim.slot_at(), true)
 		1280:
 			_ok("Big bang from the slot hits the boss (%.0f%%)" % ((hp - sim.boss_hp) / sim.boss_max(sim.boss_at) * 100), sim.slot() == -1 and hp - sim.boss_hp > sim.boss_max(sim.boss_at) * 0.4)
+			_ok("damage reads as whole numbers: %s" % str(sim.hits.map(func(h): return h.s)), sim.hits.size() > 0 and sim.hits.all(func(h): return not "%" in h.s and not "." in h.s))
+			_ok("and rounds", [0.6, 940.4, 4712.7, 47100.0, 1412300.0, 9999600.0, INF].map(Data.whole) == ["1", "940", "4,713", "47K", "1,412K", "10M", "∞"])
+			_shot("damage")
 			sim.gear.slot = 0
 			sim.cap = null
 			main.end_dive()

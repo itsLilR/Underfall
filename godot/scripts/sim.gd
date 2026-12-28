@@ -800,7 +800,7 @@ func _hit_text(amount: float, col: Color, big := false, kind := -1) -> void:
 	if at.x < 28 or at.x > 272:  # by a wall: below the creature instead
 		at = Vector2(boss_spot().x - signf(off.x) * 24, at.y - 24)
 	var hot := frenzy > 0 and not big  # Frenzy turns them red
-	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 30, "s": ("%d%%" % roundi(share)) if share >= 9.95 else ("%.1f%%" % share), "c": Color("ff4a3a") if hot else col, "big": big, "hot": hot, "k": kind})
+	hits.append({"x": clampf(at.x, 28, 272), "y": at.y, "l": 30, "s": Data.whole(amount), "c": Color("ff4a3a") if hot else col, "big": big, "hot": hot, "k": kind})
 
 ## hits are grouped into short bursts, so fast lasers do not flood the screen
 func _show_hits() -> void:

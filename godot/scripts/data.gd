@@ -2,7 +2,7 @@ class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
 const VER := "2.22"
-const NEWS := ["Tap a power-up to keep it, then tap its slot beside the joystick to use it", "Power-ups you leave alone fade away: auto play no longer takes them", "The slot keeps its power-up through new dives"]
+const NEWS := ["Tap a power-up to keep it, then tap its slot beside the joystick to use it", "Power-ups you leave alone fade away: auto play no longer takes them", "The slot keeps its power-up through new dives", "Boss fights show your real damage, not a percentage"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -205,12 +205,29 @@ static func piece_colour(slot: int, k: int) -> String:
 			return s.c
 	return PLAIN
 
+## what follows a number divided by a thousand this many times
+static func unit_of(u: int) -> String:
+	if u < 5:
+		return ["", "K", "M", "B", "T"][u]
+	return char(65 + int((u - 5) / 26)) + char(65 + (u - 5) % 26)
+
+static func commas(n: int) -> String:
+	var s := str(n)
+	return s if s.length() < 4 else s.substr(0, s.length() - 3) + "," + s.substr(s.length() - 3)
+
+## rounded to a whole number, in the smallest unit that keeps it to four figures: 940, 4,713, 47K, 1,412K
+static func whole(n: float) -> String:
+	if is_inf(n):
+		return "∞"
+	var u := 0
+	while n >= 9999.5:
+		n /= 1e3
+		u += 1
+	return commas(roundi(n)) + unit_of(u)
+
 static func fmt(n: float) -> String:
 	if not n >= 1e4:
-		var s := str(int(floor(n)))
-		if s.length() > 3:
-			s = s.substr(0, s.length() - 3) + "," + s.substr(s.length() - 3)
-		return s
+		return commas(int(floor(n)))
 	if is_inf(n):
 		return "∞"
 	var u := 1
@@ -218,11 +235,7 @@ static func fmt(n: float) -> String:
 	while snappedf(n, 0.1) >= 1e3:
 		n /= 1e3
 		u += 1
-	var unit := ""
-	if u < 5:
-		unit = " KMBT"[u]
-	else:
-		unit = char(65 + int((u - 5) / 26)) + char(65 + (u - 5) % 26)
+	var unit := unit_of(u)
 	var t := ""
 	if u < 2 or n >= 99.995:
 		t = "%.1f" % n

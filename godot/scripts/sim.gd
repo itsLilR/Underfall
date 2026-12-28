@@ -132,6 +132,7 @@ class Row:
 
 signal sound(freq: float, dur: float, vol: float, wave: String, end: float)
 signal gold_ting(freq: float)
+signal moment(k: String)  # a big one: see CUES in sfx.gd
 signal buzz(ms: int)
 signal bought(i: int)
 signal dealt(options: Array)
@@ -145,7 +146,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -441,9 +442,13 @@ func _play(f: float, d := 0.12, v := 0.08, wave := "triangle", end := 0.0) -> vo
 	if not quiet:
 		sound.emit(f, d, v, wave, end)
 
+func _mark(k: String) -> void:
+	if not quiet:
+		moment.emit(k)
+
 func pit(i: int) -> float:
 	const SC := [0, 2, 4, 7, 9]
-	return 174.0 * pow(2.0, (SC[i % 5] + 12 * floori(mini(i, 24) / 5.0)) / 12.0)
+	return 174.614 * pow(2.0, (SC[i % 5] + 12 * floori(mini(i, 24) / 5.0)) / 12.0)
 
 func kill(c: int, r: int, b := 1.0) -> float:
 	var q := row(r)
@@ -496,7 +501,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 		over_room -= more
 		over += more
 		over_full = maxi(over_full, over)  # never over full, so the bar always moves
-		_play(880, 0.07, 0.05, "triangle", 1320)
+		_play(880, 0.07, 0.05, "triangle", 1318.5)
 	elif t == 4 and not over:
 		charge += 1
 		if charge >= cells_needed():
@@ -723,6 +728,7 @@ func _boss_tick() -> void:
 		boss_stray = 0.0
 		hurt.fill(0)
 		fight_s = 0.0
+		_mark("boss")
 		# what the next warp hands back if this is the deepest boss the dive meets
 		if r0 > int(gear.boss.get("r0", 0)):
 			gear.boss = {"r0": r0, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns.duplicate(), "have": have.duplicate()}
@@ -761,7 +767,7 @@ func _boss_tick() -> void:
 		stream = []
 		cap = null
 		buzz.emit(300)
-		_play(70, 0.8, 0.2, "sine", 30)
+		_mark("lost")
 
 ## damage to the creature from one of the six kinds, as the damage screen lists them
 func _boss_hurt(amount: float, kind: int) -> void:
@@ -925,9 +931,8 @@ func _boss_bang() -> void:
 		var a := r_() * TAU
 		var v := 1.0 + r_() * 4.5
 		spark.append({"x": at.x + (r_() - 0.5) * 90, "y": at.y + (r_() - 0.5) * 40, "a": cos(a) * v, "b": sin(a) * v, "l": 30 + r_() * 40, "c": Color8(255, 170, 235) if i % 2 else Color8(255, 196, 90)})
-	_play(150, 1.2, 0.4, "noise", 30)
-	_play(70, 1.0, 0.3, "sine", 25)
-	_play(420, 0.35, 0.12, "noise", 80)
+	_mark("boom")
+	_mark("win")
 
 ## a broken boss blows apart while everything else holds its breath, at the same pace on any speed
 ## setting. False once it is over
@@ -1201,7 +1206,7 @@ func arc(x: float, y: float) -> void:
 	for f in forks:
 		var j: Vector2i = path[mini(path.size() - 1, 1 + f)]
 		_run(j, 5, 1.8, seen, path, gems)
-	_play(990, 0.22, 0.035, "sine", 590)
+	_play(1046.5, 0.22, 0.035, "sine", 587.3)
 
 ## the red gem you are aiming at: the first one on from where the beam lands, within a block or two of its line
 func _pop_aimed(h: Dictionary) -> void:
@@ -1224,7 +1229,7 @@ func _pop_aimed(h: Dictionary) -> void:
 	by = 1
 	dmg(best.x, best.y, INF)
 	by = 0
-	_play(990, 0.22, 0.035, "sine", 590)
+	_play(1046.5, 0.22, 0.035, "sine", 587.3)
 
 func _run(from_: Vector2i, m: int, w: float, seen: Dictionary, path: Array[Vector2i], gems: Array[Vector2i]) -> void:
 	var c := from_.x
@@ -1327,7 +1332,7 @@ func fire(x: float, y: float) -> void:
 	var h := aim_rock(ray(x, y))
 	turn(h.ux, h.uy, 0.6, 0.8)
 	look = {"x": x, "y": y, "t": 150}
-	_play(520, 0.14, 0.06, "sine", 300)
+	_play(523.25, 0.14, 0.06, "sine", 293.7)
 	var k := lances()
 	for q in k:
 		var o := lane(q, k)
@@ -1556,7 +1561,7 @@ func support() -> void:
 					m += 1
 	if m > 14:
 		shake = maxf(shake, 7)
-		_play(95, 0.5, 0.15, "sine", 48)
+		_play(98, 0.5, 0.15, "sine", 49)
 
 # ---- crates, perks, buying ----
 func has_piece(i: int, k: int) -> bool:
@@ -1863,7 +1868,8 @@ func step() -> void:
 		if lost_t == DIE_HIT:
 			shake = 18
 			buzz.emit(400)
-			_play(170, 0.8, 0.34, "noise", 40)
+			_mark("crash")
+			_mark("lose")
 			rings.append({"x": ship.x, "y": ship.y, "r": 6.0, "m": 120.0, "c": Color8(255, 150, 70), "f": true})
 			rings.append({"x": ship.x, "y": ship.y, "r": 1.0, "m": 180.0, "c": Color.WHITE, "f": false})
 	if ch_t > 0:

@@ -632,24 +632,26 @@ func _capsule(ci: CanvasItem) -> void:
 	if sim.cap != null and not sim.warping:
 		_power(ci, sim.cap.kind, sim.cap_at() + Vector2(0, sim.cam), _cap_alpha(), 0.55)
 
-## the place beside the joystick where one power-up waits to be used
+## the places beside the joystick where power-ups wait to be used
 func _slot(ci: CanvasItem) -> void:
 	if sim.warping:
 		return
-	var at: Vector2 = sim.slot_at() + Vector2(0, sim.cam)
-	var k: int = sim.slot()
-	if k < 0 or sim.slot_t > 0:  # empty: a faint dashed ring
-		ci.draw_circle(at, 18.0, Color(0, 0, 0, 0.3))
-		for i in 10:
-			ci.draw_arc(at, 18.0, i * TAU / 10, (i + 0.55) * TAU / 10, 5, Color(1, 1, 1, 0.4), 1.5)
-	if k < 0:
-		return
-	if sim.slot_t > 0:
-		at = (sim.slot_from + Vector2(0, sim.cam)).lerp(at, smoothstep(0.0, 1.0, 1.0 - float(sim.slot_t) / Sim.SLOT_FLY))
-	_power(ci, k, at, 1.0, 0.45 + 0.2 * sin(sim.tick * 0.08))
-	if sim.slot_t == 0:
-		var left: bool = sim.gear.slot_side == "left"
-		_label(ci, Vector2(4 if left else 196, at.y - 25), Data.POWERS[k][0], HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT, 100, 11, Color.WHITE)
+	for i in sim.slots():
+		var at: Vector2 = sim.slot_at(i) + Vector2(0, sim.cam)
+		var k: int = sim.slot(i)
+		var flying: bool = sim.slot_t > 0 and sim.slot_to == i
+		if k < 0 or flying:  # empty: a faint dashed ring
+			ci.draw_circle(at, 18.0, Color(0, 0, 0, 0.3))
+			for d in 10:
+				ci.draw_arc(at, 18.0, d * TAU / 10, (d + 0.55) * TAU / 10, 5, Color(1, 1, 1, 0.4), 1.5)
+		if k < 0:
+			continue
+		if flying:
+			at = (sim.slot_from + Vector2(0, sim.cam)).lerp(at, smoothstep(0.0, 1.0, 1.0 - float(sim.slot_t) / Sim.SLOT_FLY))
+		_power(ci, k, at, 1.0, 0.45 + 0.2 * sin(sim.tick * 0.08))
+		if not flying:
+			var left: bool = sim.gear.slot_side == "left"
+			_label(ci, Vector2(4 if left else 196, at.y - 25), Data.POWERS[k][0], HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT, 100, 11, Color.WHITE)
 
 
 func _words(ci: CanvasItem) -> void:

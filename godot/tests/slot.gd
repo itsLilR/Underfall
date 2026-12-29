@@ -146,5 +146,48 @@ func _frame() -> void:
 			sim.gear.slot = 0
 			main.end_dive()
 			_ok("a new dive keeps it", sim.slot() == 0)
+			_ok("one slot without the skill", sim.slots() == 1)
+			sim.gear.tree = {"k2": 1}
+			sim.gear.sp = 59
+			_ok("59 points are not enough", not Meta.can_learn(sim, "slot2"))
+			_ok("Learn all leaves it to you", not Meta.learn_all(sim).lv.has("slot2"))
+			sim.gear.sp = 60
+			main.open_screen(5)
+			main.ui.tv = "slot2"
+			main.ui.show_picked = true
+			main.ui.show_tree()
+		1330:
+			main.ui.screen.get_meta("tree").scroll_vertical = 9999
+		1340:
+			_shot("tree")
+			_ok("60 points buy it", Meta.can_learn(sim, "slot2"))
+			main.ui._learn()
+			_ok("and are spent", sim.slots() == 2 and sim.gear.sp == 0)
+			main.close()
+			sim.gear.slot_side = "right"
+		1350:
+			_capsule(2)
+			_tap(sim.cap_at())
+		1390:
+			_ok("a second capsule goes in the second slot", sim.slot(0) == 0 and sim.slot(1) == 2 and sim.cap == null)
+			_shot("two")
+			var again := Sim.new()
+			again.from_save(JSON.parse_string(JSON.stringify(sim.to_save())))
+			_ok("both are saved", again.slot(0) == 0 and again.slot(1) == 2 and again.slots() == 2)
+			_capsule(1)
+			_tap(sim.cap_at())
+		1395:
+			_ok("with both full, a third goes off at once", sim.swarm > 0 and sim.slot(0) == 0 and sim.slot(1) == 2)
+			sim.frenzy = 0
+			_tap(sim.slot_at(0))
+		1400:
+			_ok("using the lower one leaves the upper one", sim.frenzy > 0 and sim.slot(0) == -1 and sim.slot(1) == 2)
+			_capsule(1)
+			_tap(sim.cap_at())
+		1430:
+			_ok("the next fills the empty one", sim.slot(0) == 1 and sim.slot(1) == 2)
+			_tap(sim.slot_at(1), true)
+		1435:
+			_ok("a second finger uses the upper one", sim.slot(1) == -1 and sim.slot(0) == 1)
 			print("wrong: ", bad)
 			quit(bad)

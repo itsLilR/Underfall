@@ -162,6 +162,7 @@ const TREE := {
 	"h5": {"m": 5, "up": ["h4"], "c": "T3"}, "a5": {"m": 5, "up": ["a4"], "c": "T3"},
 	"deep": {"m": 999999, "up": ["b4", "s4", "h4", "a4"], "c": "deep"},
 	"k1": {"m": 5, "up": ["s5"], "c": "T3"}, "k2": {"m": 5, "up": ["h5"], "c": "T3"},
+	"slot2": {"m": 1, "up": ["k2"], "c": "slot"},
 }
 
 ## auto play priority: name, weapon weights, favourite perks

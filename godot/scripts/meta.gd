@@ -12,6 +12,7 @@ static func cost(k: String, l: int) -> int:
 		"T3": return 3 + l
 		"8": return 8
 		"deep": return 6 + 2 * l
+		"slot": return 60  # the second power-up slot: a big buy
 	return 0
 
 static func opened(s: Sim, k: String) -> bool:
@@ -73,8 +74,8 @@ static func learn_all(s: Sim) -> Dictionary:
 	while true:
 		var can := []
 		var new_ := []
-		for k in Data.TREE:
-			if k != "root" and of.call(k) < Data.TREE[k].m and (of.call(k) > 0 or Data.TREE[k].up.all(func(u): return of.call(u) > 0)):
+		for k in Data.TREE:  # the second slot costs so much that buying it is left to you
+			if k != "root" and k != "slot2" and of.call(k) < Data.TREE[k].m and (of.call(k) > 0 or Data.TREE[k].up.all(func(u): return of.call(u) > 0)):
 				can.append(k)
 				if of.call(k) == 0:
 					new_.append(k)

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.22"
-const NEWS := ["Tap a power-up to keep it, then tap its slot beside the joystick to use it", "Power-ups you leave alone fade away: auto play no longer takes them", "Put the slot on the left or right in Settings; it keeps its power-up through new dives", "Boss fights show your real damage, not a percentage"]
+const VER := "2.23"
+const NEWS := ["Beat a boss 30 times to earn its trophy, a small boost you keep for good", "Find all 24 gear pieces to keep one set's two-piece bonus without wearing it"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

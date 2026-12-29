@@ -2234,7 +2234,8 @@ func step() -> void:
 ## the four weapons share out their damage on rock: whatever perks, levels and bits do for one of them
 ## makes all four stronger together. Only a worn gear set puts its own weapon ahead
 func _even_out() -> void:
-	if swarm == 0:  # Drone swarm is meant to stand out
+	if swarm == 0 and boss_at == 0:  # Drone swarm is meant to stand out, and in a boss fight
+		# the mortar and drones are on the creature, so the rock says nothing about them
 		# what each would have done left alone, over the last half a minute or so: the mortar comes in
 		# lumps, so shares taken one stretch at a time would leave it ahead
 		for k in 4:

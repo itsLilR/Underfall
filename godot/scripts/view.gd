@@ -233,6 +233,18 @@ func _make_sprites() -> void:
 
 const TWIN_X := 9.5  # how far each Twin bit tip sits from the middle, in the pod's own units
 
+const TURNS := 64        # how many angles the pod is drawn at
+
+## where and how the pod is drawn: on the 2 px grid, at one of TURNS angles. Whatever joins onto the
+## sprite (the lasers) reads this too, or it misses the drill by the rounding
+func _pose() -> Dictionary:
+	var s: Dictionary = sim.ship
+	var at := Vector2(s.x - s.ax * s.kick * 0.4, s.y - s.ay * s.kick * 0.4)
+	if sim.boss_lost and sim.lost_t < Sim.DIE_HIT:  # it shakes while the boss's bolt is on it
+		at += Vector2(sin(sim.lost_t * 2.9), cos(sim.lost_t * 3.7)) * 2.5
+	var step := posmod(roundi((atan2(s.ay, s.ax) - PI / 2) / TAU * TURNS), TURNS)
+	return {"at": (at / 2.0).round() * 2.0, "step": step, "axis": Vector2.from_angle(step * TAU / TURNS + PI / 2)}
+
 var flame_from := Vector2.ZERO  # where the pod was last frame
 var flame_push := 0.0           # 0 hovering to 1 diving hard
 
@@ -258,11 +270,11 @@ func _booster(ci: CanvasItem, at: Vector2, aim: Vector2) -> void:
 	_soft(ci, at + back * 20.0, 15.0 + 4.0 * flame_push, Color(tones[0], 0.45))  # its glow
 
 func _ship_tex(step: int) -> Texture2D:
-	## the drill pod in 2 px blocks, at one of 32 angles (0 = pointing down)
+	## the drill pod in 2 px blocks, at one of TURNS angles (0 = pointing down)
 	var key := "%d %s %s" % [step, str(sim.gear.eq), str(sim.over > 0)]
 	if ship_cache.has(key):
 		return ship_cache[key]
-	var a := step * TAU / 32
+	var a := step * TAU / TURNS
 	var drill := Color(Data.piece_colour(0, int(sim.gear.eq[0])))
 	var hullc := Color(Data.piece_colour(1, int(sim.gear.eq[1])))
 	var core := Color("8ff5ff") if sim.over > 0 else Color(Data.piece_colour(2, int(sim.gear.eq[2])))
@@ -416,13 +428,14 @@ func _things(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(o.x - 2.5, o.y - 2.5, 2.5, 2.5), Sim.hsl(h - 20, 1, 0.88))
 
 func _from(o: float) -> Vector2:
-	var s: Dictionary = sim.ship
-	var d := _bit_end() * 1.12 - 1.5  # one point: every laser leaves from it and they spread out from there
+	var pose := _pose()
+	var axis: Vector2 = pose.axis
+	var d := _bit_end() * 1.12 - 2.5  # one point: every laser leaves from it and they spread out from there
 	var side := 0.0
 	if sim.pc(0, 3) and o != 0:  # Twin bit: the sprite is drawn at 1.12 of its own units, tips 31 down
 		d = 31.0 * 1.12 - 1.5
 		side = signf(o) * TWIN_X * 1.12
-	return Vector2(s.x + s.ax * d - s.ay * side, s.y + s.ay * d + s.ax * side)
+	return pose.at + axis * d + Vector2(-axis.y, axis.x) * side
 
 var soft_dot: GradientTexture2D
 
@@ -689,23 +702,20 @@ func _top(ci: CanvasItem) -> void:
 		ci.draw_circle(Vector2(s.x, s.y), 4.5, Color("ff7a55"))
 		ci.draw_circle(Vector2(s.x, s.y), 2.2, Color("fff1d8"))
 	var sh: Dictionary = sim.ship
-	var ang := atan2(sh.ay, sh.ax) - PI / 2
 	if sim.over:
 		ci.draw_arc(Vector2(sh.x, sh.y), 24, 0, TAU, 32, Color(0.56, 0.96, 1, 0.4 + sin(sim.tick * 0.3) * 0.25), 3)
-	var x: float = sh.x - sh.ax * sh.kick * 0.4
-	var y: float = sh.y - sh.ay * sh.kick * 0.4
-	var tex := _ship_tex(posmod(roundi(ang / TAU * 32), 32))
+	var pose := _pose()
+	var at_pod: Vector2 = pose.at
+	var tex := _ship_tex(pose.step)
 	if sim.frenzy:
-		_soft(ci, Vector2(x, y), 46, Color(1, 0.16, 0.1, 0.75 + sin(sim.tick * 0.3) * 0.2))
+		_soft(ci, at_pod, 46, Color(1, 0.16, 0.1, 0.75 + sin(sim.tick * 0.3) * 0.2))
 	var struck: bool = sim.boss_lost > 0 and sim.lost_t >= Sim.DIE_HIT  # the drill is in pieces
 	if sim.boss_lost and not struck:
-		_strike(ci, sim.boss_spot(), Vector2(x, y))
-		x += sin(sim.lost_t * 2.9) * 2.5
-		y += cos(sim.lost_t * 3.7) * 2.0
+		_strike(ci, sim.boss_spot(), at_pod)
 	if not struck:
-		_booster(ci, Vector2(x, y), Vector2(sh.ax, sh.ay))
+		_booster(ci, at_pod, Vector2(sh.ax, sh.ay))
 		var flash := Color(2.4, 0.9, 0.9) if sim.boss_lost and (sim.lost_t / 4) % 2 else Color.WHITE
-		ci.draw_texture_rect(tex, Rect2(roundf(x / 2) * 2 - 48, roundf(y / 2) * 2 - 48, 96, 96), false, flash)
+		ci.draw_texture_rect(tex, Rect2(at_pod - Vector2(48, 48), Vector2(96, 96)), false, flash)
 	var usual: int = sim.drones() - (4 if sim.swarm else 0)
 	for i in (0 if struck else sim.drones()):
 		var at := sim.perch(i)
@@ -716,7 +726,7 @@ func _top(ci: CanvasItem) -> void:
 		ci.draw_texture_rect(drone[((sim.tick >> 2) + i) & 1], Rect2(at.x - half, at.y - half, half * 2, half * 2), false)
 	_blast(ci)
 	if struck:
-		_wreck(ci, tex, Vector2(x, y))
+		_wreck(ci, tex, at_pod)
 	_wisp(ci)
 	_capsule(ci)
 	_slot(ci)

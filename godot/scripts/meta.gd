@@ -312,7 +312,7 @@ static func cap(s: Sim) -> int:
 static func haul(s: Sim, h: float, sample := false) -> Dictionary:
 	var c := float(cap(s))
 	var t := minf(c, h)
-	return {"xp": 2 * s.need() * t / c if s.pool().size() else 0.0,
+	return {"xp": 2 * Sim.level_need(s.lvl) * t / c if s.pool().size() else 0.0,
 		"ore": AWAY_M * (ROCK_M + NUGGET_M * s.nugget_x()) * s.mult(s.front) * s.gold_x() * (1 + 0.15 * s.sk("a1")) * t,
 		"h": 0.0 if sample else t,
 		"parts": maxi(1, roundi((3 + float(s.gear.best) / 100) * 1.6 * (1 + 0.15 * s.sk("a1")) * t)),

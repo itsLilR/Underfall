@@ -3,6 +3,7 @@ extends RefCounted
 ## The game rules, with no drawing. One call to step() is one 16.6 ms tick, as in the HTML version.
 
 const W := Data.W
+const Goals := preload("res://scripts/goals.gd")
 const CS := Data.CS
 const C := Data.C
 const OX := Data.OX
@@ -17,6 +18,11 @@ const EASE_PAST := 250   # and it lasts for this many metres
 const SWARM_HIT := 4.0    # during Drone swarm every drone's shot on rock is this much harder
 const SWARM_BOSS := 7.0   # and the drones' part of the damage on a boss is this many times bigger
 const AIMED := 1.8
+const BUNDLE := 3          # perk levels handed out at once, so the choice comes up a third as often
+const WISP_HP := 6         # taps (or quarter-seconds of aim) to catch a treasure wisp
+const WISP_STAYS := 11.0   # real seconds it flits about
+const WISP_WORTH := 200.0  # metres of digging its gold is worth: about a minute late in a dive
+const WISP_PIECES := 3     # gear pieces a crystal wisp carries
 const POW_STAYS := 8.0    # real seconds a capsule floats before it is gone
 const POW_FADE := 3.0     # it fades over the last of them
 const SLOT_FLY := 16      # ticks a capsule takes to reach the slot
@@ -88,6 +94,8 @@ var slot_t := 0           # ticks left of a capsule flying to the slot, and wher
 var slot_from := Vector2.ZERO
 var slot_to := 0          # and which slot it is flying to
 var slot_bang := false    # a stored Big bang has gone off in this fight: only one a fight
+var wisp = null           # a treasure wisp in flight: {kind (0 gold, 1 crystal), t, hp, x, y, hurt}
+var wisp_in := 60.0       # real seconds of digging until the next one
 var cap_in := 75.0        # real seconds of digging until the next one
 var frenzy := 0
 var swarm := 0
@@ -144,7 +152,7 @@ signal bought(i: int)
 signal dealt(options: Array)
 signal piece_found(slot: int, k: int)
 
-const STATS := ["m", "rock", "gold", "ore", "fall", "big", "over", "slam", "crate", "card", "lvl", "days", "hours", "dives", "gun", "hand", "spec", "full", "core", "work"]
+const STATS := ["m", "rock", "gold", "ore", "fall", "big", "over", "slam", "crate", "card", "lvl", "days", "hours", "dives", "gun", "hand", "spec", "full", "core", "work", "bossk", "pow", "wisp"]
 var quiet := false  # a menu is open: perks are taken at once and nothing sounds
 var fresh := {}  # gear pieces found and not looked at yet
 var stars := 0
@@ -152,7 +160,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "slot": -1, "slot2": -1, "memory": -1, "slot_side": "right", "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "slot": -1, "slot2": -1, "copies": {}, "missions": {}, "memory": -1, "slot_side": "right", "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -330,7 +338,7 @@ func star_x() -> float:
 
 ## every boost to gold that counts for all blocks, while digging and while away
 func gold_x() -> float:
-	return gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x() * (1.0 + 0.05 * n("riches")) * (1.15 if has_set(Data.PROSPECT, 2) else 1.0) * (1.1 if trophy(1) else 1.0)
+	return gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x() * (1.0 + 0.05 * n("riches")) * (1.15 if has_set(Data.PROSPECT, 2) else 1.0) * (1.1 if trophy(1) else 1.0) * Goals.boost(self, 1)
 
 ## and the ones for gold nuggets only
 func nugget_x() -> float:
@@ -384,8 +392,16 @@ func coin() -> float:
 func seen(v: float) -> float:
 	return v / coin() * SHOWN
 
+static func level_need(l: int) -> float:
+	return 650.0 * pow(1.07, l - 1)
+
+## XP to the next pick. A pick is paid for when its first level would have been, so it is BUNDLE
+## levels' worth of XP but never leaves you weaker than picking one level at a time did
 func need() -> float:
-	return 650.0 * pow(1.07, lvl - 1)
+	var sum := 0.0
+	for l in range(maxi(1, lvl - BUNDLE + 1), lvl + 1):
+		sum += level_need(l)
+	return sum
 
 func cells_needed() -> int:
 	return 4 if sk("s4") else 6
@@ -931,6 +947,7 @@ func _boss_break(r0: int) -> void:
 	stream = []
 	var won := boss_kind > 0  # a hard one beaten
 	var mastered := _log_boss(r0)
+	stat("bossk")
 	stop = 0
 	gear.grudge.erase(str(r0))
 	gear.after[str(r0)] = _snapshot()
@@ -1004,7 +1021,7 @@ func dmg(c: int, r: int, p: float) -> void:
 	var q := row(r)
 	if frenzy:
 		p *= FRENZY_X
-	p *= lift * set_x(by)
+	p *= lift * set_x(by) * Goals.boost(self, 0)
 	tally[by] += maxf(0, minf(p, q.h[c]))
 	q.f[c] = 6
 	q.h[c] -= p
@@ -1114,6 +1131,7 @@ func use_power(k: int) -> bool:
 			else:
 				_big_bang()
 		3: stop = lasting(STOP)
+	stat("pow")
 	banner = 90
 	banner_text = Data.POWERS[k][0]
 	note = Data.POWERS[k][1]
@@ -1158,6 +1176,88 @@ func _powers() -> void:
 	if cap_in <= 0:
 		cap_in = 60.0 + r_() * 30.0
 		_drop()
+
+# ---- treasure wisps: now and then one flits past, and only tapping or aiming at it catches it ----
+func _wisp() -> void:
+	if warping or quiet:
+		return
+	if boss_at or boss_lost or boom != null or front < 60:
+		wisp = null
+		return
+	var s := 1.0 / (60.0 * speed)  # real seconds in one tick
+	if wisp == null:
+		wisp_in -= s
+		if wisp_in <= 0:
+			wisp_in = 100.0 + r_() * 80.0
+			wisp = {"kind": 1 if r_() < 0.3 else 0, "t": 0.0, "hp": WISP_HP, "x": 150.0, "y": ship.y + 170.0, "hurt": 0}
+			_play(pit(17), 0.5, 0.09, "sine")
+			_wisp_move()
+		return
+	wisp.t += s
+	wisp.hurt = maxi(0, int(wisp.hurt) - 1)
+	if wisp.t >= WISP_STAYS:
+		wisp = null
+		return
+	_wisp_move()
+	if (held != null or stick != null) and tick % 15 == 0:  # the beam you are steering crosses it
+		var from_ := Vector2(ship.x, ship.y)
+		var dir := Vector2(ship.ax, ship.ay).normalized()
+		var to := Vector2(wisp.x, wisp.y) - from_
+		if to.dot(dir) > 0 and absf(to.cross(dir)) < 18.0:
+			_wisp_hit()
+
+func _wisp_move() -> void:
+	var t: float = wisp.t
+	wisp.x = 150.0 + sin(t * 1.3 + 1.0) * 100.0
+	wisp.y = ship.y + 165.0 + sin(t * 2.7) * 55.0
+
+## a tap, in screen space like the power-up capsule
+func tap_wisp(p: Vector2) -> bool:
+	if wisp == null or warping or p.distance_to(Vector2(wisp.x, wisp.y - cam)) > 30.0:
+		return false
+	_wisp_hit()
+	buzz.emit(30)
+	return true
+
+## the gold a whole gold wisp is worth here
+func wisp_gold() -> float:
+	return WISP_WORTH * (Meta.ROCK_M + Meta.NUGGET_M * nugget_x()) * mult(front) * gold_x()
+
+func _wisp_hit() -> void:
+	wisp.hp -= 1
+	wisp.hurt = 6
+	var at := Vector2(wisp.x, wisp.y)
+	_play(pit(10 + WISP_HP - wisp.hp), 0.15, 0.08, "sine")
+	for i in 6:
+		var a := r_() * TAU
+		spark.append({"x": at.x, "y": at.y, "a": cos(a) * 1.6, "b": sin(a) * 1.6, "l": 16 + r_() * 10})
+	if wisp.kind == 0:  # every hit shakes some gold loose
+		var v := wisp_gold() / WISP_HP
+		ore += v
+		stat("ore", v)
+		stat("coin2", seen(v))
+		txt.append({"x": clampf(at.x, 60, 240), "y": at.y - 14, "l": 40, "s": "+" + Data.fmt(maxf(1.0, seen(v))), "c": Color("ffe08a"), "big": false})
+	if wisp.hp > 0:
+		return
+	stat("wisp")
+	var words := ""
+	if wisp.kind == 0:
+		words = "Gold wisp caught! +" + Data.fmt(maxf(1.0, seen(wisp_gold())))
+	else:
+		var got := 0
+		for i in WISP_PIECES:
+			var q := Goals.add_copy(self)
+			if not q.is_empty():
+				got += 1
+				_copy_news(q, clampf(at.x, 80, 220))
+		var bolts_ := 2 * cache_bolts()
+		gear.parts += bolts_
+		words = "Crystal wisp! +%d bolts%s" % [bolts_, ", %d gear pieces" % got if got else ""]
+	txt.append({"x": 150.0, "y": ship.y + 110, "l": 150, "s": words, "c": Color("ffe08a"), "big": true})
+	rings.append({"x": at.x, "y": at.y, "r": 6.0, "m": 90.0, "c": Color8(255, 220, 130), "f": true})
+	shake = 9
+	buzz.emit(60)
+	wisp = null
 
 ## the timed power-ups running now, for the bars under the overdrive one:
 ## name, seconds left, share left, colour
@@ -1664,6 +1764,13 @@ func unpack() -> void:
 		var p := int((8 + floori(front / 40.0)) * (1.5 if pc(3, 5) else 1.0))  # Courier engine
 		gear.parts += p
 		txt.append({"x": x, "y": ship.y + 100, "l": 110, "s": "Crate: +%d bolts" % p, "c": Color("ffe3b0"), "big": false})
+		_copy_news(Goals.add_copy(self), x)
+
+## says so when a duplicate piece earns a star
+func _copy_news(q: Dictionary, x: float) -> void:
+	if q.get("up", false):
+		txt.append({"x": x, "y": ship.y + 76, "l": 150, "s": "Gear star! %d of %d" % [q.stars, Goals.STAR_AT.size()], "c": Color("ffd35c"), "big": true})
+		_play(pit(15), 0.5, 0.09, "sine")
 
 func pool() -> Array:
 	var left := Data.DECK.filter(func(d): return n(d[0]) < d[2])
@@ -1676,7 +1783,7 @@ func deal() -> void:
 	xp -= need()
 	var p := pool()
 	if p.is_empty():
-		lvl += 1
+		lvl += BUNDLE
 		return
 	var o := []
 	while o.size() < 3 and p.size():
@@ -1695,7 +1802,7 @@ func deal() -> void:
 		o.append(p.pop_at(i))
 	var best := -1e9
 	for d in o:
-		var s: float = (10 if prio()[2].has(d[0]) else 0) + (6 if d[0] in ["gold", "riches"] else (3 if d[0] == "power" or Data.DPS.has(d[0]) else 0)) + d[3] * 0.5 - n(d[0]) * 0.4 + r_() * 0.3
+		var s := _liking(d)
 		if s > best:
 			best = s
 			fav = d[0]
@@ -1709,12 +1816,34 @@ func deal() -> void:
 	_play(pit(11), 0.3, 0.1)
 	dealt.emit(o)
 
-func choose(k: String) -> void:
-	stat("card")
+## how much auto pick wants a perk
+func _liking(d: Array) -> float:
+	return (10 if prio()[2].has(d[0]) else 0) + (6 if d[0] in ["gold", "riches"] else (3 if d[0] == "power" or Data.DPS.has(d[0]) else 0)) + d[3] * 0.5 - n(d[0]) * 0.4 + r_() * 0.3
+
+func _take(k: String) -> void:
 	have[k] = n(k) + 1
 	if k == "cache":
 		gear.parts += cache_bolts()
-	lvl += 1
+
+## the picked perk gets all the levels it has room for, and auto pick shares out the rest
+func choose(k: String) -> void:
+	var left := BUNDLE
+	for i in Data.perk_step(k, n(k)):
+		_take(k)
+		left -= 1
+	for i in left:
+		var p := pool()
+		var best := ""
+		var score := -1e9
+		for d in p:
+			var s := _liking(d)
+			if s > score:
+				score = s
+				best = d[0]
+		if best != "":
+			_take(best)
+	stat("card", BUNDLE)
+	lvl += BUNDLE
 	picking = false
 	_play(pit(16), 0.4, 0.12)
 
@@ -1813,7 +1942,7 @@ func _land(w: Dictionary, depth: int) -> void:
 	stat("m", front)
 
 func scrap() -> int:
-	return int(maxi(0, front - skip_m - base_m) / 2 * (1.0 + 0.25 * pc(3, 4)) * (1.0 + 0.1 * sk("h5")))
+	return int(maxi(0, front - skip_m - base_m) / 2 * (1.0 + 0.25 * pc(3, 4)) * (1.0 + 0.1 * sk("h5")) * Goals.boost(self, 3))
 
 ## ending the dive in the middle of a fight is running away: the same restart, without the grudge
 func end_dive() -> void:
@@ -1887,6 +2016,7 @@ func _reset_dive() -> void:
 	over = 0
 	cap = null
 	cap_in = 75.0
+	wisp = null
 	frenzy = 0
 	swarm = 0
 	stop = 0
@@ -1940,6 +2070,7 @@ func step() -> void:
 	if boom != null and not warping and _kaboom():
 		return
 	_powers()
+	_wisp()
 	_boss_tick()
 	if boss_lost and lost_t < DIE_SHOW:
 		lost_t += 1
@@ -2276,7 +2407,7 @@ func _pickups() -> void:
 			var d := sqrt(dx * dx + dy * dy)
 			var v := minf(d, 1 + (o.l - 34) * 0.3)
 			if d < 13:
-				xp += o.v * (1 + 0.25 * pc(3, 3)) * (1 + 0.08 * sk("h2"))
+				xp += o.v * (1 + 0.25 * pc(3, 3)) * (1 + 0.08 * sk("h2")) * Goals.boost(self, 2)
 				xp_t = 8
 				continue
 			o.x += dx / d * v

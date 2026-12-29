@@ -632,6 +632,25 @@ func _capsule(ci: CanvasItem) -> void:
 	if sim.cap != null and not sim.warping:
 		_power(ci, sim.cap.kind, sim.cap_at() + Vector2(0, sim.cam), _cap_alpha(), 0.55)
 
+## a treasure wisp: a winged spark with a pip for each hit left in it
+func _wisp(ci: CanvasItem) -> void:
+	if sim.wisp == null or sim.warping:
+		return
+	var q: Dictionary = sim.wisp
+	var at := Vector2(q.x, q.y)
+	var col := Color("8ff5ff") if q.kind == 1 else Color("ffd35c")
+	var fade := clampf((Sim.WISP_STAYS - q.t) / 2.0, 0.2, 1.0)
+	var beat := sin(sim.tick * 0.45)
+	_soft(ci, at, 36.0 + 4.0 * beat, Color(col, 0.55 * fade))
+	for side in [-1.0, 1.0]:  # wings
+		ci.draw_colored_polygon(PackedVector2Array([at + Vector2(6 * side, -2), at + Vector2(24 * side, -12 - 7 * beat), at + Vector2(19 * side, 4)]), Color(col.lightened(0.45), 0.85 * fade))
+	var size := 11.0 if q.hurt == 0 else 14.0
+	ci.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -size), at + Vector2(size, 0), at + Vector2(0, size), at + Vector2(-size, 0)]), Color(Color.WHITE if q.hurt else col, fade))
+	ci.draw_circle(at, 4.0, Color(1, 1, 1, fade))
+	for i in Sim.WISP_HP:
+		ci.draw_rect(Rect2(at.x - Sim.WISP_HP * 3.0 + i * 6.0 + 1, at.y + 18, 4, 4), col if i < q.hp else Color(0, 0, 0, 0.5))
+	_label(ci, at + Vector2(-60, -22), "Tap it!", HORIZONTAL_ALIGNMENT_CENTER, 120, 11, Color(1, 1, 1, fade))
+
 ## the places beside the joystick where power-ups wait to be used
 func _slot(ci: CanvasItem) -> void:
 	if sim.warping:
@@ -698,6 +717,7 @@ func _top(ci: CanvasItem) -> void:
 	_blast(ci)
 	if struck:
 		_wreck(ci, tex, Vector2(x, y))
+	_wisp(ci)
 	_capsule(ci)
 	_slot(ci)
 	if sim.gear.aim == "stick" and not sim.warping:  # the fixed joystick, lit while a thumb is on it

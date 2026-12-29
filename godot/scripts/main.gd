@@ -62,10 +62,12 @@ func _ready() -> void:
 		up.check()
 	if int(sim.gear.warp_due):  # closed on the summary: the warp is still to come
 		sim.retried = int(sim.gear.warp_due) == 2
-		away_after = was
+		sim.gear.away_due = float(sim.gear.away_due) + was
 		_dive_done()
-	elif was > 1.0 / 12:
-		_away(was)
+	elif was + float(sim.gear.away_due) > 1.0 / 12:
+		var h := was + float(sim.gear.away_due)
+		sim.gear.away_due = 0.0
+		_away(h)
 
 ## A screen longer than the 300 x 640 game would show black bars: use the whole height instead.
 ## The extra goes under the bottom bar and buttons, which move down to the true bottom.
@@ -108,8 +110,12 @@ func _notification(what: int) -> void:
 		left_at = 0
 		if up.last_check >= 0 and Time.get_ticks_msec() / 1000.0 - up.last_check > 900:
 			up.check()
-		if h > 1.0 / 12 and open in [0, 2, 4, 5, 6]:
-			_away(h)
+		if h > 1.0 / 12:
+			if open in [0, 2, 4, 5, 6]:
+				_away(h)
+			else:  # paid once back at the game: see _process
+				sim.gear.away_due = float(sim.gear.away_due) + h
+				store()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if open == 7:
 			open_screen(2)
@@ -226,7 +232,6 @@ func keep_digging() -> void:
 	else:
 		close()
 
-var away_after := 0.0  # hours away, to be paid once the waiting warp is over
 
 # ---- time warp: a new dive skips the part where the drill flies down ----
 var sum_prev := {}  # the dive before the one just ended, for the summary
@@ -294,11 +299,6 @@ func _warp_end() -> void:
 	open = 0
 	ui.close_screen()
 	ui.paint_nav()
-	store()
-	if away_after > 1.0 / 12:
-		var h := away_after
-		away_after = 0.0
-		_away(h)
 	store()
 
 # ---- sound and buzz ----
@@ -487,6 +487,11 @@ func _process(delta: float) -> void:
 	drawn += 1
 	if drawn == 120:
 		up.started()
+	# time away that found a screen in the way
+	if open == 0 and not sim.picking and float(sim.gear.away_due) > 1.0 / 12:
+		var h := float(sim.gear.away_due)
+		sim.gear.away_due = 0.0
+		_away(h)
 	if sim.boss_lost and sim.lost_t >= Sim.DIE_SHOW and open != 13 and open != 11 and open != 3 and not sim.picking:
 		open_screen(13)
 	# once after an update, when nothing else is waiting

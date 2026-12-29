@@ -707,6 +707,7 @@ func show_gear() -> void:
 	screen.set_meta("tab", gear_tab)
 	if gear_tab == 1:
 		body.add_child(lbl("Wear 2 or 4 pieces of a set for its bonus.", 13, SOFT, 400, 0, true))
+		body.add_child(_memory_card())
 		for n in Data.SETS.size():
 			body.add_child(_set_card(n))
 	else:
@@ -868,6 +869,35 @@ static func _set_of(slot: int, k: int) -> int:
 			return n
 	return -1
 
+## Set memory: with every piece found, one set's two-piece bonus counts without wearing it
+func _memory_card() -> Control:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", box(PANEL, 14, Color(1, 1, 1, 0.07), 2, Vector4(12, 9, 12, 10)))
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	var list := vbox(6)
+	var open := sim.all_pieces()
+	var got := int(Meta.progress(sim, "set"))
+	var all := Data.PIECES * 4
+	var head := hbox()
+	add(head, [grow(lbl("Set memory", 16, GOLD if open else SOFT, 600)), lbl("" if open else "%d of %d pieces" % [got, all], 13, SOFT)])
+	add(list, [head, lbl("Pick a set: its 2-piece bonus always counts, even when you don't wear it." if open else "Find every gear piece to keep one set's 2-piece bonus without wearing it.", 13, INK if open else SOFT, 400, 0, true)])
+	if open:
+		var names := []
+		for n in Data.SETS.size():
+			names.append([str(n), Data.SETS[n].n])
+		var pick := func(k: String):
+			sim.gear.memory = int(k)
+			m.ping(8, 0.3, 0.07)
+			m.store()
+			show_gear()
+		for part in [names.slice(0, 3), names.slice(3)]:  # five names are too wide for one row
+			list.add_child(_segments(part, str(sim.memory()), pick, 13))
+		var now := sim.memory()
+		if now >= 0:
+			list.add_child(lbl("Already on from the pieces you wear, and it doesn't count twice." if sim.set_worn(now) >= 2 else "On: " + Data.SETS[now].two, 13, SOFT if sim.set_worn(now) >= 2 else GREEN, 600, 0, true))
+	card.add_child(list)
+	return card
+
 func _set_card(n: int) -> Control:
 	var d: Dictionary = Data.SETS[n]
 	var c := Color(d.c)
@@ -896,7 +926,7 @@ func _set_card(n: int) -> Control:
 		chip.add_child(inner)
 		row.add_child(grow(chip))
 	list.add_child(row)
-	add(list, [lbl("2 pieces: " + d.two, 13, GREEN if worn >= 2 else INK, 600 if worn >= 2 else 400, 0, true),
+	add(list, [lbl("2 pieces: " + d.two, 13, GREEN if sim.has_set(n, 2) else INK, 600 if sim.has_set(n, 2) else 400, 0, true),
 		lbl("4 pieces: " + d.four, 13, GREEN if worn >= 4 else INK, 600 if worn >= 4 else 400, 0, true)])
 	var found := range(4).filter(func(i): return sim.has_piece(i, d.at[i])).size()
 	if worn == 4:
@@ -1502,7 +1532,7 @@ func _boss_log(v: VBoxContainer, scroll: int) -> void:
 			found += 1
 	v.add_child(_header("Boss log", lbl("%d of %d beaten" % [found, Data.BOSSES.size()], 15, Color("ff9adb"), 600)))
 	v.add_child(_award_tabs())
-	v.add_child(lbl("One waits every %d m, in this order, then they come round again, tougher. Beat one 5, 15 and 30 times for a skill point each. The glowing patch is its weak spot: aim there for 1.5x laser damage." % Sim.BOSS_EVERY, 13, SOFT, 400, 0, true))
+	v.add_child(lbl("One waits every %d m, in this order, then they come round again, tougher. Beat one 5, 15 and 30 times for a skill point each, and 30 also earns its trophy, a boost for good. The glowing patch is its weak spot: aim there for 1.5x laser damage." % Sim.BOSS_EVERY, 13, SOFT, 400, 0, true))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1556,6 +1586,8 @@ func _boss_card(k: int) -> Control:
 			var level := Sim.mastery(int(e.n))
 			var progress := "Mastered" if level >= Sim.MASTERY.size() else "Mastery %d of %d, next at %d beats" % [level, Sim.MASTERY.size(), Sim.MASTERY[level]]
 			lines.append(lbl(progress, 13, GOLD, 600, 0, true))
+		var mine := sim.trophy(k)
+		lines.append(lbl(("Trophy: %s" if mine else "Trophy at 30 beats: %s") % Data.TROPHIES[k], 13, GREEN if mine else SOFT, 600 if mine else 400, 0, true))
 	else:
 		lines.append(lbl("Waits at %d m" % first, 13, SOFT, 400, 0, true))
 	add(mid, lines)

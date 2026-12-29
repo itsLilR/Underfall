@@ -32,7 +32,7 @@
 | 📖 | **Boss log** | On the Awards page: the five bosses, unlocked as you beat them, with how often, your best time and the deepest one. Beating one 5, 15 and 30 times pays a skill point each time, and 30 also earns its trophy for good: 5 s more on every boss clock (Shellback), 10% more gold (Fang wyrm), rock 5% softer (Stone titan), power-ups 15% sooner (Gloom moth) or 2 s more Overdrive (Abyss jelly) |
 | 📊 | **Records** | On the Awards page: your best depth, lifetime totals, and your last ten dives as bars (counted from 2.18) |
 | 🎵 | **Sound and music** | One looping tune for digging and a faster one for boss fights. The music makes room for the big moments (a boss appearing or blowing up, losing the drill, ending a dive, warping), which have their own sounds. Effects and music each have a volume and a switch in Settings, and both start off |
-| 🌙 | **Away rewards** | Gold, bolts and XP while the game is closed |
+| 🌙 | **Away rewards** | Gold, bolts and XP while the game is closed. An hour away pays the gold of about 10 minutes of digging at the depth you stopped |
 | 🔄 | **Updates itself** | New versions arrive inside the app, signature checked |
 | 💾 | **Saves** | On the phone, backed up before each update. Move your save to another device as a file (Settings, Move save) |
 

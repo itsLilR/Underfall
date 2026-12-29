@@ -299,6 +299,12 @@ static func claim(s: Sim, k: String) -> int:
 	return c
 
 # ---- away rewards ----
+## An hour away pays the gold of about 10 minutes of digging where you stopped: this many metres of it.
+## Weapon prices climb 34% a level, so even a full store is only about a dozen levels each.
+const AWAY_M := 1275.0
+const ROCK_M := 34.0    # what a metre pays before boosts: its plain rock and the rest,
+const NUGGET_M := 15.0  # and its gold nuggets (measured with tests/away.gd)
+
 static func cap(s: Sim) -> int:
 	return CAP + s.sk("a2")
 
@@ -306,7 +312,7 @@ static func haul(s: Sim, h: float, sample := false) -> Dictionary:
 	var c := float(cap(s))
 	var t := minf(c, h)
 	return {"xp": 2 * s.need() * t / c if s.pool().size() else 0.0,
-		"ore": 400 * s.mult(s.front) * s.gm(3) * (1 + 0.1 * s.sk("h1")) * s.deep_x() * s.star_x() * (1 + 0.15 * s.sk("a1")) * t,
+		"ore": AWAY_M * (ROCK_M + NUGGET_M * s.nugget_x()) * s.mult(s.front) * s.gold_x() * (1 + 0.15 * s.sk("a1")) * t,
 		"h": 0.0 if sample else t,
 		"parts": maxi(1, roundi((3 + float(s.gear.best) / 100) * 1.6 * (1 + 0.15 * s.sk("a1")) * t)),
 		"hours": h, "bar": t / c}

@@ -326,6 +326,14 @@ func deep_x() -> float:
 func star_x() -> float:
 	return 1.0 + 0.01 * stars
 
+## every boost to gold that counts for all blocks, while digging and while away
+func gold_x() -> float:
+	return gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x() * (1.0 + 0.05 * n("riches")) * (1.15 if has_set(Data.PROSPECT, 2) else 1.0) * (1.1 if trophy(1) else 1.0)
+
+## and the ones for gold nuggets only
+func nugget_x() -> float:
+	return pow(1.6, n("gold")) * (1 + 0.5 * pc(3, 2))
+
 func count_stars() -> void:
 	stars = 0
 	for v in gear.ach.values():
@@ -491,7 +499,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 	stat("rock")
 	if t == 2:
 		stat("gold")
-	var v: float = [0, 1, 7, 2, 3, 6][t] * mult(r) * b * (over_gold() if over else 1) * (pow(1.6, n("gold")) * (1 + 0.5 * pc(3, 2)) if t == 2 else 1.0) * gm(3) * (1 + 0.1 * sk("h1")) * deep_x() * star_x() * (1.0 + 0.05 * n("riches")) * (1.15 if has_set(Data.PROSPECT, 2) else 1.0) * (1.1 if trophy(1) else 1.0)
+	var v: float = [0, 1, 7, 2, 3, 6][t] * mult(r) * b * (over_gold() if over else 1) * (nugget_x() if t == 2 else 1.0) * gold_x()
 	var x := cx(c)
 	var y := cy(r)
 	var hu: float = Data.LAYERS[posmod(floori(float(r) / Data.LAY), 5)][1]

@@ -86,6 +86,8 @@ var tap_on := 0           # ticks a tapped beam that struck it is still showing
 var cap = null            # the capsule in the air: {kind, t, x}
 var slot_t := 0           # ticks left of a capsule flying to the slot, and where it was tapped
 var slot_from := Vector2.ZERO
+var slot_to := 0          # and which slot it is flying to
+var slot_bang := false    # a stored Big bang has gone off in this fight: only one a fight
 var cap_in := 75.0        # real seconds of digging until the next one
 var frenzy := 0
 var swarm := 0
@@ -150,7 +152,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "slot": -1, "memory": -1, "slot_side": "right", "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "slot": -1, "slot2": -1, "memory": -1, "slot_side": "right", "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -756,6 +758,7 @@ func _boss_tick() -> void:
 		boss_hard = lerpf(BOSS_HARDS[boss_kind][2], BOSS_HARDS[boss_kind][3], r_())
 		boss_pow = frenzy > 0 or swarm > 0
 		boss_cap = false
+		slot_bang = false
 		boss_stray = 0.0
 		hurt.fill(0)
 		fight_s = 0.0
@@ -1037,31 +1040,47 @@ func cap_at() -> Vector2:
 func tap_cap(p: Vector2) -> bool:
 	if cap == null or warping or boom != null or p.distance_to(cap_at()) > 30.0:
 		return false
-	if slot() < 0:
-		gear.slot = cap.kind
+	var free := range(slots()).filter(func(i): return slot(i) < 0)
+	if free.size():
+		slot_to = free[0]
+		_put(slot_to, cap.kind)
 		slot_from = cap_at()
 		slot_t = SLOT_FLY
 		cap = null
 		buzz.emit(30)
 		_play(pit(16), 0.2, 0.08, "sine")
-	elif use_power(cap.kind):  # no room for a second one: it goes off at once
+	elif use_power(cap.kind):  # no room for another: it goes off at once
 		cap = null
 	return true
 
-## the power-up put by, or -1. It is kept until used, through new dives and closing the game
-func slot() -> int:
-	return int(gear.slot)
+## one slot, or two with the Spare slot skill
+func slots() -> int:
+	return 2 if sk("slot2") else 1
+
+## the power-up put by in a slot, or -1. It is kept until used, through new dives and closing the game
+func slot(i := 0) -> int:
+	return int(gear.slot2 if i else gear.slot)
+
+func _put(i: int, k: int) -> void:
+	gear["slot2" if i else "slot"] = k
 
 ## beside the joystick, on the side picked in Settings
-func slot_at() -> Vector2:
-	return Vector2(24.0 if gear.slot_side == "left" else 276.0, stick_at.y)
+func slot_at(i := 0) -> Vector2:  # the second one sits above the first
+	return Vector2(24.0 if gear.slot_side == "left" else 276.0, stick_at.y - 56.0 * i)
 
 func tap_slot(p: Vector2) -> bool:
-	if slot() < 0 or warping or p.distance_to(slot_at()) > 24.0:
+	if warping:
 		return false
-	if use_power(slot()):
-		gear.slot = -1
-	return true
+	for i in slots():
+		if slot(i) >= 0 and p.distance_to(slot_at(i)) <= 24.0:
+			var k := slot(i)
+			if k == 2 and boss_at and slot_bang:  # two of them and the fight's own would end a boss at once
+				txt.append({"x": 150.0, "y": ship.y + 100, "l": 90, "s": "One stored Big bang a fight", "c": Data.POWERS[2][2], "big": false})
+			elif use_power(k):
+				_put(i, -1)
+				slot_bang = slot_bang or (k == 2 and boss_at > 0)
+			return true
+	return false
 
 func _drop() -> void:
 	var kinds := [0, 1, 2]
@@ -2330,7 +2349,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -2424,6 +2443,7 @@ func from_save(q: Dictionary) -> void:
 		boss_t = int(bs[3]) if bs.size() > 3 else -1
 		boss_pow = bool(bs[4]) if bs.size() > 4 else false
 		boss_cap = bool(bs[5]) if bs.size() > 5 else false
+		slot_bang = bool(bs[9]) if bs.size() > 9 else false
 		if boss_at:
 			boss_hp = minf(boss_hp, boss_max(boss_at))
 		base_m = int(was.get("base", 0))

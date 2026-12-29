@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.24"
-const NEWS := ["Gold for time away is far higher: an hour now pays about 10 minutes of digging", "Gold boosts such as Golden touch now count while you are away", "The warp animation shows again", "The Smooth rock look works again"]
+const VER := "2.25"
+const NEWS := ["New skill, Spare slot: keep a second power-up, for 60 skill points", "Only one stored Big bang can be used in each boss fight"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -162,6 +162,7 @@ const TREE := {
 	"h5": {"m": 5, "up": ["h4"], "c": "T3"}, "a5": {"m": 5, "up": ["a4"], "c": "T3"},
 	"deep": {"m": 999999, "up": ["b4", "s4", "h4", "a4"], "c": "deep"},
 	"k1": {"m": 5, "up": ["s5"], "c": "T3"}, "k2": {"m": 5, "up": ["h5"], "c": "T3"},
+	"slot2": {"m": 1, "up": ["k2"], "c": "slot"},
 }
 
 ## auto play priority: name, weapon weights, favourite perks

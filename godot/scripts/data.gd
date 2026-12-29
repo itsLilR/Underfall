@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.31"
-const NEWS := ["Jumping to a deep boss no longer leaves the drill stuck on rock", "Warping no longer finishes \"Dig\" missions for you", "A perk level and time away are no longer lost in some cases", "The four weapons stay level through boss fights"]
+const VER := "2.32"
+const NEWS := ["Numbers pop up only when you break gold, showing exactly what it paid"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

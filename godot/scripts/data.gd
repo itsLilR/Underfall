@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.25"
-const NEWS := ["New skill, Spare slot: keep a second power-up, for 60 skill points", "Only one stored Big bang can be used in each boss fight"]
+const VER := "2.26"
+const NEWS := ["Missions: three short tasks and a daily one, with the nearest shown while you dig", "Gear stars: duplicate pieces from crates add small boosts", "Treasure wisps fly past: tap one or aim at it to catch it", "Perk picks come up less often and are worth three levels"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

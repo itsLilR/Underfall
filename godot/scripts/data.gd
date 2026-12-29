@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.28"
-const NEWS := ["Treasure wisps are easier to catch: a bigger tap area, a slower flight and a short pause after each hit"]
+const VER := "2.29"
+const NEWS := ["The four weapons now do about the same damage, and only the gear set you wear puts its own weapon ahead"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

@@ -61,6 +61,13 @@ func _init() -> void:
 	s._wisp()
 	ok(s.wisp != null, "a wisp comes")
 	s.wisp.kind = 0
+	var near := Vector2(s.wisp.x + 40.0, s.wisp.y - s.cam)
+	ok(s.tap_wisp(near), "a tap a little wide of it still lands")
+	ok(not s.tap_wisp(near + Vector2(40, 0)), "a tap far off does not")
+	var stood := Vector2(s.wisp.x, s.wisp.y - s.ship.y)
+	s._wisp()
+	ok(Vector2(s.wisp.x, s.wisp.y - s.ship.y).distance_to(stood) < 0.1, "it hangs still after a hit")
+	s.wisp.hp = Sim.WISP_HP
 	var had := float(s.gear.st.ore)
 	for i in Sim.WISP_HP:
 		ok(s.tap_wisp(Vector2(s.wisp.x, s.wisp.y - s.cam)), "tap %d lands" % i)

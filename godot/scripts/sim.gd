@@ -560,7 +560,7 @@ func kill(c: int, r: int, b := 1.0) -> float:
 			var col: Color = Color("ffd35c") if t == 2 else (Color("8ff5ff") if t == 4 else hsl(hu + r_() * 18 - 9, 0.85, (52 + r_() * 24) / 100.0))
 			loot.append({"x": x + r_() * 6 - 3, "y": y + r_() * 6 - 3, "a": (r_() - 0.5) * 3.4, "b": -r_() * 2.6 - 0.3, "l": 0, "s": 3.6 if t == 2 else 2.8 + r_() * 2.4, "v": vv / m, "c": col})
 	if t == 2:
-		gt.v += v
+		gt.v += seen(v)  # as it reads now: buying a level before it shows must not change it
 		gt.x = x
 		gt.y = y
 	if t == 1 and n("vol") and booms.size() < 8 and r_() < 0.006 * n("vol"):
@@ -2145,9 +2145,9 @@ func step() -> void:
 	else:
 		stream = []
 
-	if tick % 22 == 0 and gt.v:
+	if tick % 22 == 0 and gt.v >= 1.0:
 		if txt.size() < 5:
-			txt.append({"x": gt.x, "y": gt.y, "l": 46, "s": "+" + Data.fmt(maxf(1.0, seen(gt.v))), "c": Color("ffe08a"), "big": false})
+			txt.append({"x": gt.x, "y": gt.y, "l": 46, "s": "+" + Data.fmt(gt.v), "c": Color("ffe08a"), "big": false})
 		gt.v = 0.0
 	# loose scraps crumble so a few crumbs never hold up the dive
 	if tick % 6 == 0:
@@ -2201,7 +2201,8 @@ func step() -> void:
 			if fall.n > 9:
 				stat("fall")
 			if fall.n > 9:
-				txt.append({"x": clampf(fall.x / fall.n, 95, 205), "y": fall.y / fall.n, "l": 70, "s": "Collapse +" + Data.fmt(maxf(1.0, seen(fall.v))), "c": Color.WHITE, "big": true})
+				# no amount: numbers are for gold blocks, and any in the fall show their own
+				txt.append({"x": clampf(fall.x / fall.n, 95, 205), "y": fall.y / fall.n, "l": 70, "s": "Collapse", "c": Color.WHITE, "big": true})
 			fall = {"n": 0, "v": 0.0, "x": 0.0, "y": 0.0, "t": 0}
 	if not boss_lost:
 		_drones()

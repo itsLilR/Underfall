@@ -47,16 +47,19 @@ const BOSS_EVERY := 500  # metres between boss rocks
 const BOSS_QUICK := 30.0  # seconds a fight takes with the aim on its weak spot throughout,
 const BOSS_LONG := 60.0   # and with no aim on it at all
 # how the weapons that fire on their own share that minute; more levels, perks or gear do not change it
-const BOSS_DRONE := 0.4
-const BOSS_ARC := 0.35
-const BOSS_MORTAR := 0.25
+const BOSS_DRONE := 0.375
+const BOSS_ARC := 0.375
+const BOSS_MORTAR := 0.375
 const BOSS_BLAST := 0.02  # health an explosion or falling rock takes when one reaches it
 const BOSS_STRAY := 0.1   # and the most all of those together take in one fight
 const BOSS_OPEN := 9      # rows of rock cleared for the creature to move in
 const BOSS_TIME := 2700   # ticks to break it in: 45 s
 # each fight rolls how hard it is: [name, how often, least and most its health is multiplied by]
 const BOSS_HARDS := [["Normal", 0.6, 1.35, 1.85], ["Close call", 0.25, 2.2, 2.6], ["Enraged", 0.15, 2.7, 3.0]]
-const SWEEP_SHARE := 0.5   # what the laser does to a boss on auto, following it, against your own aim
+const SWEEP_SHARE := 0.375 # what the laser does to a boss on auto, following it, against your own aim: as much as each other weapon
+const EVEN_EVERY := 300   # ticks between the weapons being evened out on rock
+const EVEN_LOW := 0.02    # the least and most a weapon is turned down or up to get there
+const EVEN_HIGH := 50.0
 const GRUDGE := 0.15      # more damage against a boss for each time it has beaten you
 const GRUDGE_MAX := 5
 const LEVEL_EDGE := 0.01  # more damage against bosses for each perk level,
@@ -189,6 +192,9 @@ var beaten := false  # a boss has been broken this dive, so the run-up is over
 var ease_to := 0     # the depth the gentler stretch after it ends at
 var tally := PackedFloat64Array([0, 0, 0, 0, 0, 0])
 var by := 0
+# rock only: each weapon's damage is turned up or down until all four do about the same
+var even := PackedFloat64Array([1, 1, 1, 1])
+var even_got := PackedFloat64Array([0, 0, 0, 0])  # what each has done lately, without its gear set
 
 var picking := false  # a perk choice is on screen
 var options: Array = []
@@ -317,6 +323,16 @@ const SET_X := 1.25
 
 func set_x(k: int) -> float:
 	return SET_X if k < SET_OF.size() and has_set(SET_OF[k], 2) else 1.0
+
+## what four pieces add to their own weapon on rock: the second burst, the quicker strikes, the extra drone
+func four_x(k: int) -> float:
+	if k >= SET_OF.size() or not has_set(SET_OF[k], 4):
+		return 1.0
+	if k == 1:
+		return 1.3
+	if k == 2:
+		return 2.0
+	return float(drones()) / (drones() - 1) if k == 3 else 1.0
 
 func drone_x() -> float:  # Nest hull
 	return 1.25 if pc(1, 5) else 1.0
@@ -1025,6 +1041,9 @@ func dmg(c: int, r: int, p: float) -> void:
 	if frenzy:
 		p *= FRENZY_X
 	p *= lift * set_x(by) * Goals.boost(self, 0)
+	if by < 4 and p < INF:
+		p *= even[by]
+		even_got[by] += maxf(0, minf(p, q.h[c])) / (set_x(by) * four_x(by))  # so a worn set stays ahead
 	tally[by] += maxf(0, minf(p, q.h[c]))
 	q.f[c] = 6
 	q.h[c] -= p
@@ -2137,6 +2156,8 @@ func step() -> void:
 		support()
 	if tick % 600 == 0:
 		_run_up()
+	if tick % EVEN_EVERY == 0:
+		_even_out()
 	# a boss fight is not the drill slowing down
 	if tick % 600 == 0 and start_boss <= boss_done and boss_at == 0:
 		marks.append(front)
@@ -2199,6 +2220,25 @@ func step() -> void:
 		stat("slam")
 	if xp >= need() and not picking and (not quiet or gear.pick or warping):
 		deal()
+
+## the four weapons share out their damage on rock: whatever perks, levels and bits do for one of them
+## makes all four stronger together. Only a worn gear set puts its own weapon ahead
+func _even_out() -> void:
+	var sum := 0.0
+	for k in 4:
+		sum += even_got[k]
+	if sum > 0 and swarm == 0:  # Drone swarm is meant to stand out
+		var step := [1.0, 1.0, 1.0, 1.0]
+		var mid := 1.0
+		for k in 4:
+			step[k] = clampf(pow(0.25 / maxf(even_got[k] / sum, 0.01), 0.5), 0.7, 1.5)
+			# one already at its limit must not go on pushing the others the other way
+			if (even[k] >= EVEN_HIGH and step[k] > 1.0) or (even[k] <= EVEN_LOW and step[k] < 1.0):
+				step[k] = 1.0
+			mid *= pow(step[k], 0.25)
+		for k in 4:  # only the difference between them counts, so no damage is added overall
+			even[k] = clampf(even[k] * step[k] / mid, EVEN_LOW, EVEN_HIGH)
+	even_got.fill(0)
 
 ## rock gives way whenever digging gets too slow: until the first boss of a dive is broken, and then,
 ## more gently, for a stretch past it. What it has gained is kept for the rest of the dive
@@ -2487,7 +2527,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "even": Array(even), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -2571,6 +2611,11 @@ func from_save(q: Dictionary) -> void:
 			for i in 6:
 				if not is_finite(tally[i]):
 					tally[i] = 0.0  # a dive saved while deep rock was still infinite
+		var ev: Array = was.get("even", [])
+		if ev.size() == 4:
+			even = PackedFloat64Array(ev)
+			for i in 4:
+				even[i] = clampf(even[i], EVEN_LOW, EVEN_HIGH) if is_finite(even[i]) else 1.0
 		cut_r = front
 		rows = {}
 		ship.x = float(was.get("x", ship.x))

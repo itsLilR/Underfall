@@ -2,6 +2,7 @@ extends Node2D
 ## Game loop, input, saving and which screen is open. The screens themselves are in ui.gd.
 
 const View := preload("res://scripts/view.gd")
+const Goals := preload("res://scripts/goals.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const SAVE := "user://save.json"
 
@@ -359,6 +360,16 @@ func _check() -> void:
 	if str(sim.gear.day) != day:
 		sim.gear.day = day
 		sim.stat("days")
+	Goals.ensure(sim, day)
+	var line := 0
+	for q in Goals.check(sim):
+		line += 1
+		sim.txt.append({"x": 150.0, "y": sim.ship.y + 108 + line * 22, "l": 170, "s": "%s done! %s" % ["Daily mission" if q.daily else "Mission", q.pay], "c": Color("a9e08a"), "big": true})
+		if not sim.quiet:
+			chord(4 if q.daily else 3, 0.06)
+			buzz(35)
+		Goals.ensure(sim, day)
+		store()
 	rdy = 0
 	var now := {}
 	var hit := ""
@@ -509,7 +520,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			if paused or sim.picking or open != 0:
 				return
 			var p: Vector2 = view.to_local(e.position)
-			if sim.tap_cap(p) or sim.tap_slot(p):  # a tap on a power-up leaves the aim alone
+			if sim.tap_cap(p) or sim.tap_slot(p) or sim.tap_wisp(p):  # a tap on a power-up leaves the aim alone
 				return
 			press = p
 			drag_at = null
@@ -529,8 +540,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventScreenTouch and e.pressed and e.index > 0:  # a second finger, while the first is aiming
 		if not paused and not sim.picking and open == 0:
 			var p: Vector2 = view.to_local(e.position)
-			if not sim.tap_cap(p):
-				sim.tap_slot(p)
+			if not sim.tap_cap(p) and not sim.tap_slot(p):
+				sim.tap_wisp(p)
 	elif e is InputEventMouseMotion and press != null and not sim.picking:
 		var p: Vector2 = view.to_local(e.position)
 		if sim.stick != null:

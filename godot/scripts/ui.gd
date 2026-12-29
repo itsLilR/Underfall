@@ -4,6 +4,7 @@ extends Control
 ## It works in a 360 x 768 space (CSS pixels on a phone) and is scaled onto the 300 x 640 game.
 
 const WD := 360.0
+const Goals := preload("res://scripts/goals.gd")
 var HT := 768.0  # taller on a screen longer than 300:640, see main.gd
 var TOP := 0.0  # half the extra height: keeps the top clear of the camera
 const INK := Color("fdf1dc")
@@ -56,7 +57,11 @@ var view_k := 0
 var tv := "b1"
 var show_picked := false  # the next tree page scrolls to the picked skill
 var scroll_was := 0
-var award_tab := 0     # the Awards page: 0 achievements, 1 boss log, 2 records
+var award_tab := 0     # the Awards page: 0 missions, 1 achievements, 2 boss log, 3 records
+var goal_bar: Button    # the next mission, on the dig screen
+var goal_l: Label
+var goal_n: Label
+var goal_fill: Panel
 var sure := false
 var refresh_screen: Callable
 var live_key := ""
@@ -247,6 +252,7 @@ func setup(main: Node) -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hud)
 	_top()
+	_goal_build()
 	for c in hud.get_children():
 		c.position.y += TOP
 	var shade := _fade(Color(0.05, 0.03, 0.07, 0.72), Color(0.05, 0.03, 0.07, 0.0))
@@ -569,6 +575,7 @@ func update_hud(delta: float) -> void:
 			restyle(c.b, box(Color("1c1219").lerp(col, 0.24) if can else Color("1c1219e8"), 14, col if can else Color("3a2c34"), 2))
 			c.pr.add_theme_color_override("font_color", INK if can else SOFT)
 	_dots()
+	_goal_paint(delta)
 	if toast and toast_t > 0:  # it waits out a boss fight or a perk pick, then carries on
 		var busy: bool = (sim.boss_at > 0 and not sim.warping) or sim.picking or sim.banner > 0
 		toast.visible = not busy
@@ -765,6 +772,13 @@ func _equipment(body: VBoxContainer) -> void:
 	var stat := hbox(10)
 	add(stat, [grow(lbl(q.s, 13, SOFT)), lbl("+%d%%" % ((lv - 1) * 10), 14), lbl("» +%d%%" % (lv * 10), 14, GREEN, 600)])
 	list.add_child(stat)
+	if own:
+		var st := Goals.stars(sim, sel, view_k)
+		var got := Goals.copies(sim, sel, view_k)
+		var head2 := hbox(8)
+		add(head2, [lbl("Gear stars", 13, SOFT), grow(_pips(st)), lbl("All 5" if st == Goals.STAR_AT.size() else "%d / %d copies" % [got, Goals.STAR_AT[st]], 13, INK)])
+		list.add_child(head2)
+		list.add_child(lbl("+%d%% %s while worn. Crates bring copies." % [roundi(st * Goals.STAR_X * 100), Goals.STAR_WHAT[sel]], 13, GREEN if st else SOFT, 400, 0, true))
 	card.add_child(list)
 	body.add_child(card)
 
@@ -849,6 +863,8 @@ func _piece(q: Dictionary, k: int) -> Control:
 	var state := "In use" if used else ("New" if sim.fresh.has(sel * 8 + k) else ("" if own else "Not found"))
 	if state != "":
 		inner.add_child(lbl(state, 12, c if own else SOFT, 600 if own else 400, HORIZONTAL_ALIGNMENT_CENTER))
+	if own:
+		inner.add_child(_pips(Goals.stars(sim, sel, k)))
 	var border: Color = c if used else (Color("8a7482") if view_k == k else Color(1, 1, 1, 0.07))
 	var b := button(box(Color("1c1219").lerp(c, 0.2 if used else 0.1) if own else Color("221821"), 12, border, 2), func():
 		view_k = k
@@ -858,9 +874,21 @@ func _piece(q: Dictionary, k: int) -> Control:
 			m.ping(8, 0.3, 0.07)
 			m.store()
 		show_gear(), inner, Vector4(2, 6, 2, 6))
-	b.custom_minimum_size.y = 84
+	b.custom_minimum_size.y = 96
 	b.clip_contents = true
 	return b
+
+## five gold diamonds, lit for each gear star
+func _pips(n: int) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(60, 10)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func():
+		var x := c.size.x / 2 - 30
+		for i in 5:
+			var mid := Vector2(x + 6 + i * 12, c.size.y / 2)
+			c.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -4.5), mid + Vector2(4.5, 0), mid + Vector2(0, 4.5), mid + Vector2(-4.5, 0)]), Color("ffd35c") if i < n else Color(1, 1, 1, 0.16)))
+	return c
 
 ## which set a piece belongs to, or -1
 static func _set_of(slot: int, k: int) -> int:
@@ -1431,10 +1459,13 @@ func show_awards(keep_scroll := -1) -> void:
 	if screen and screen.has_meta("sc") and screen.get_meta("tab") == award_tab:
 		old = screen.get_meta("sc").scroll_vertical
 	var v := _sheet(9)
-	if award_tab == 1:
-		_boss_log(v, old if keep_scroll < 0 else keep_scroll)
+	if award_tab == 0:
+		_missions(v)
 		return
 	if award_tab == 2:
+		_boss_log(v, old if keep_scroll < 0 else keep_scroll)
+		return
+	if award_tab == 3:
 		_records(v)
 		return
 	var stars := sim.stars
@@ -1449,7 +1480,7 @@ func show_awards(keep_scroll := -1) -> void:
 	sc.add_child(list)
 	v.add_child(sc)
 	screen.set_meta("sc", sc)
-	screen.set_meta("tab", 0)
+	screen.set_meta("tab", 1)
 	var weight := {}
 	for k in Meta.feat_keys():
 		weight[k] = 9.0 if Meta.ready(sim, k) else (-1.0 if Meta.once(k) and Meta.got(sim, k) else Meta.progress(sim, k) / Meta.goal(k, Meta.got(sim, k)))
@@ -1468,7 +1499,7 @@ func show_awards(keep_scroll := -1) -> void:
 
 ## the two halves of the Awards page
 func _award_tabs() -> Control:
-	return _tabs(["Achievements", "Boss log", "Records"], award_tab, func(i):
+	return _tabs(["Missions", "Achievements", "Boss log", "Records"], award_tab, func(i):
 		award_tab = i
 		show_awards(0))
 
@@ -1476,11 +1507,68 @@ func _tabs(names: Array, current: int, act: Callable) -> Control:
 	var h := hbox(6)
 	for i in names.size():
 		var on := current == i
-		var text := lbl(names[i], 14, DARK if on else SOFT, 600, HORIZONTAL_ALIGNMENT_CENTER)
+		var text := lbl(names[i], 14 if names.size() < 4 else 12, DARK if on else SOFT, 600, HORIZONTAL_ALIGNMENT_CENTER)
 		var b := button(box(GO if on else PANEL, 10), func(): act.call(i), center(text))
 		b.custom_minimum_size.y = 38
 		h.add_child(grow(b))
 	return h
+
+## the three missions running and today's: each pays itself out as it is finished
+func _missions(v: VBoxContainer) -> void:
+	var g: Dictionary = sim.gear.missions
+	v.add_child(_header("Missions", lbl("%d done" % int(g.get("done", 0)), 15, GOLD, 600)))
+	v.add_child(_award_tabs())
+	var pay := Goals.reward(sim)
+	v.add_child(lbl("Each pays %d bolts on its own and a new one takes its place. Every fifth also gives a gear piece." % pay, 13, SOFT, 400, 0, true))
+	for q in g.get("list", []):
+		v.add_child(_mission(q, "", GREEN))
+	var d: Dictionary = g.get("daily", {})
+	if not d.is_empty():
+		v.add_child(_mission(d, "Today's: %d bolts and %d gear pieces" % [pay * Goals.DAILY_BOLTS, Goals.DAILY_COPIES], GOLD))
+	screen.set_meta("tab", 0)
+	refresh_screen = show_awards
+
+func _mission(q: Dictionary, note_: String, col: Color) -> PanelContainer:
+	var list := vbox(5)
+	if note_ != "":
+		list.add_child(lbl(note_, 13, col, 600, 0, true))
+	var done: bool = q.get("done", false)
+	var head := hbox(8)
+	add(head, [grow(lbl(Goals.words(q), 15, INK, 600, 0, true)), lbl("Done" if done else "%s / %s" % [Data.commas(Goals.have(sim, q)), Data.commas(int(q.goal))], 13, col if done else SOFT, 600)])
+	list.add_child(head)
+	var bar := Control.new()
+	bar.custom_minimum_size.y = 6
+	var track := panel(box(Color(1, 1, 1, 0.11), 3))
+	var fill := panel(box(col, 3))
+	bar.add_child(at(track, 0, 0, 310, 6))
+	bar.add_child(at(fill, 0, 0, 310 * (1.0 if done else Goals.part(sim, q)), 6))
+	list.add_child(bar)
+	return _card(list)
+
+## the mission nearest to done, always in sight on the dig screen; a tap opens them all
+func _goal_build() -> void:
+	goal_bar = button(box(Color("1c1219c8"), 10), func():
+		award_tab = 0
+		m.open_screen(6))
+	goal_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	hud.add_child(at(goal_bar, 16, 116, 214, 30))
+	goal_l = lbl("", 12, INK, 500)
+	goal_bar.add_child(at(goal_l, 8, 4, 150, 16))
+	goal_l.clip_text = true
+	goal_n = lbl("", 12, GREEN, 600, HORIZONTAL_ALIGNMENT_RIGHT)
+	goal_bar.add_child(at(goal_n, 150, 4, 56, 16))
+	goal_bar.add_child(at(panel(box(Color(1, 1, 1, 0.11), 2)), 8, 23, 198, 3))
+	goal_fill = panel(box(GREEN, 2))
+	goal_bar.add_child(at(goal_fill, 8, 23, 0, 3))
+
+func _goal_paint(delta: float) -> void:
+	var q := Goals.nearest(sim)
+	goal_bar.visible = not q.is_empty() and m.open == 0 and not (sim.boss_at > 0 and not sim.warping) and not (toast and toast.visible)
+	if not goal_bar.visible:
+		return
+	goal_l.text = Goals.words(q)
+	goal_n.text = "%d%%" % floori(Goals.part(sim, q) * 100)
+	_glide(goal_fill, 198 * Goals.part(sim, q), delta)
 
 ## bests and totals, and the last few dives as bars
 func _records(v: VBoxContainer) -> void:
@@ -1517,7 +1605,7 @@ func _records(v: VBoxContainer) -> void:
 			bars.add_child(grow(col))
 		v.add_child(bars)
 		v.add_child(lbl("Oldest on the left, newest on the right.", 12, SOFT, 400, 0, true))
-	screen.set_meta("tab", 2)
+	screen.set_meta("tab", 3)
 	refresh_screen = show_awards
 
 ## a bar's height for this depth against the deepest shown
@@ -1541,7 +1629,7 @@ func _boss_log(v: VBoxContainer, scroll: int) -> void:
 	sc.add_child(list)
 	v.add_child(sc)
 	screen.set_meta("sc", sc)
-	screen.set_meta("tab", 1)
+	screen.set_meta("tab", 2)
 	for k in Data.BOSSES.size():
 		list.add_child(_boss_card(k))
 	sc.set_deferred("scroll_vertical", scroll)

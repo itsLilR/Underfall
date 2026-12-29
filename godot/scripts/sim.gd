@@ -170,7 +170,7 @@ var new_piece := false
 
 var rng := RandomNumberGenerator.new()
 # saved for good
-var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "slot": -1, "slot2": -1, "copies": {}, "missions": {}, "memory": -1, "slot_side": "right", "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
+var gear := {"v": 2, "gv": 2, "st": {}, "ach": {}, "auto": true, "pick": true, "prio": "balanced", "aim": "stick", "best": 0, "last": 0, "push": 0, "warp": {}, "sum": {}, "boss": {}, "boss_warp": {}, "grudge": {}, "after": {}, "boss_best": 0, "boss_clock": {}, "warp_due": 0, "soft": 1.0, "away_due": 0.0, "slot": -1, "slot2": -1, "copies": {}, "missions": {}, "memory": -1, "slot_side": "right", "news_seen": "", "pow": 0.0, "sp": 0, "tree": {}, "lv": [1, 1, 1, 1], "eq": [0, 0, 0, 0], "own": [1, 1, 1, 1], "parts": 30.0, "gc": 1, "log": {}, "best0": 0, "hist": [], "snd": false, "mus": false, "vol_snd": 0.7, "vol_mus": 0.7, "vib": true, "nag": false, "nagNo": false, "day": "", "look": "blocks"}
 # this dive
 var seed_ := 0
 var rows := {}
@@ -1938,6 +1938,8 @@ func boss_jump() -> bool:
 		usual += sk("a5") * 20
 	usual = mini(usual, r0)
 	_land(w, r0 + 1)
+	# the rock here is as hard as it was last dive: without that run-up nothing breaks for a minute
+	lift = maxf(lift, float(gear.soft))
 	gear.boss = w.duplicate(true)
 	gear.boss["r0"] = r0
 	gear.sp = int(gear.sp) + points_at(usual)
@@ -1973,7 +1975,6 @@ func _land(w: Dictionary, depth: int) -> void:
 	ship.y = front * CS - 96
 	cam = front * CS - 224
 	gear.best = maxi(int(gear.best), front)
-	stat("m", front)
 
 func scrap() -> int:
 	return int(maxi(0, front - skip_m - base_m) / 2 * (1.0 + 0.25 * pc(3, 4)) * (1.0 + 0.1 * sk("h5")) * Goals.boost(self, 3))
@@ -1982,6 +1983,7 @@ func scrap() -> int:
 func end_dive() -> void:
 	var lost := boss_lost if boss_lost else boss_at
 	var soft := lift  # kept through the restart, so the way back down is not hard again
+	gear.soft = soft  # and for the boss jump that may follow: see boss_jump()
 	if front > 0:  # the Records page draws the last few
 		gear.hist.append(front)
 		while gear.hist.size() > HIST:
@@ -2004,7 +2006,6 @@ func _retry(r0: int) -> void:
 	if w.is_empty():
 		return
 	_land(w, prev + 1)
-	stat("m", -front)  # skipped, not drilled
 	base_m = front
 	boss_done = prev + BOSS_ROWS - 1
 	boss_at = 0
@@ -2234,7 +2235,8 @@ func step() -> void:
 ## the four weapons share out their damage on rock: whatever perks, levels and bits do for one of them
 ## makes all four stronger together. Only a worn gear set puts its own weapon ahead
 func _even_out() -> void:
-	if swarm == 0:  # Drone swarm is meant to stand out
+	if swarm == 0 and boss_at == 0:  # Drone swarm is meant to stand out, and in a boss fight
+		# the mortar and drones are on the creature, so the rock says nothing about them
 		# what each would have done left alone, over the last half a minute or so: the mortar comes in
 		# lumps, so shares taken one stretch at a time would leave it ahead
 		for k in 4:
@@ -2545,7 +2547,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "even": Array(even), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp + (need() if picking else 0.0), "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "even": Array(even), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on

@@ -38,4 +38,9 @@ func _init() -> void:
 	var w := Sim.new()  # a wall: nothing broken for 10 s softens it in big steps
 	w._run_up()
 	_ok("a solid wall gives way fast", is_equal_approx(w.lift, Sim.LIFT_STUCK))
+	var f := Sim.new()
+	f.boss_at = 500
+	f.even_got = PackedFloat64Array([10, 10, 0, 0])
+	f._even_out()
+	_ok("a boss fight does not move the levelling", Array(f.even) == [1.0, 1.0, 1.0, 1.0])
 	quit(1 if bad else 0)

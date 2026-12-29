@@ -180,6 +180,7 @@ func _rock() -> void:
 	cells_tex.update(cells_img)
 	mat.set_shader_parameter("cam", sim.cam)
 	mat.set_shader_parameter("top_row", float(top_row))
+	mat.set_shader_parameter("soft", sim.gear.look == "smooth")  # the Rock look setting
 
 # ---- small sprites, built once from the same shapes as the HTML version ----
 func _raster(n: int, shapes: Array, outline := Color(0, 0, 0, 0)) -> Texture2D:

@@ -364,7 +364,7 @@ func _check() -> void:
 	var line := 0
 	for q in Goals.check(sim):
 		line += 1
-		sim.txt.append({"x": 150.0, "y": sim.ship.y + 108 + line * 22, "l": 170, "s": "%s done! %s" % ["Daily mission" if q.daily else "Mission", q.pay], "c": Color("a9e08a"), "big": true})
+		sim.txt.append({"x": 150.0, "y": sim.ship.y + 92 + line * 16, "l": 120, "s": "%s %s" % ["Daily done:" if q.daily else "Mission:", q.pay], "c": Color("a9e08a"), "big": false})
 		if not sim.quiet:
 			chord(4 if q.daily else 3, 0.06)
 			buzz(35)

@@ -1499,7 +1499,7 @@ func show_awards(keep_scroll := -1) -> void:
 
 ## the two halves of the Awards page
 func _award_tabs() -> Control:
-	return _tabs(["Missions", "Achievements", "Boss log", "Records"], award_tab, func(i):
+	return _tabs(["Missions", "Feats", "Bosses", "Records"], award_tab, func(i):
 		award_tab = i
 		show_awards(0))
 
@@ -1507,7 +1507,7 @@ func _tabs(names: Array, current: int, act: Callable) -> Control:
 	var h := hbox(6)
 	for i in names.size():
 		var on := current == i
-		var text := lbl(names[i], 14 if names.size() < 4 else 12, DARK if on else SOFT, 600, HORIZONTAL_ALIGNMENT_CENTER)
+		var text := lbl(names[i], 14, DARK if on else SOFT, 600, HORIZONTAL_ALIGNMENT_CENTER)
 		var b := button(box(GO if on else PANEL, 10), func(): act.call(i), center(text))
 		b.custom_minimum_size.y = 38
 		h.add_child(grow(b))
@@ -1519,12 +1519,12 @@ func _missions(v: VBoxContainer) -> void:
 	v.add_child(_header("Missions", lbl("%d done" % int(g.get("done", 0)), 15, GOLD, 600)))
 	v.add_child(_award_tabs())
 	var pay := Goals.reward(sim)
-	v.add_child(lbl("Each pays %d bolts on its own and a new one takes its place. Every fifth also gives a gear piece." % pay, 13, SOFT, 400, 0, true))
+	v.add_child(lbl("Each pays %d bolts. Every fifth adds a gear piece." % pay, 13, SOFT, 400, 0, true))
 	for q in g.get("list", []):
 		v.add_child(_mission(q, "", GREEN))
 	var d: Dictionary = g.get("daily", {})
 	if not d.is_empty():
-		v.add_child(_mission(d, "Today's: %d bolts and %d gear pieces" % [pay * Goals.DAILY_BOLTS, Goals.DAILY_COPIES], GOLD))
+		v.add_child(_mission(d, "Daily: %d bolts and %d gear pieces" % [pay * Goals.DAILY_BOLTS, Goals.DAILY_COPIES], GOLD))
 	screen.set_meta("tab", 0)
 	refresh_screen = show_awards
 
@@ -1545,30 +1545,33 @@ func _mission(q: Dictionary, note_: String, col: Color) -> PanelContainer:
 	list.add_child(bar)
 	return _card(list)
 
-## the mission nearest to done, always in sight on the dig screen; a tap opens them all
+## the mission nearest to done, as a small chip clear of the drill; a tap opens them all
+const GOAL_W := 112.0
+
 func _goal_build() -> void:
-	goal_bar = button(box(Color("1c1219c8"), 10), func():
+	goal_bar = button(box(Color("1c1219a0"), 8), func():
 		award_tab = 0
 		m.open_screen(6))
 	goal_bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	hud.add_child(at(goal_bar, 16, 116, 214, 30))
-	goal_l = lbl("", 12, INK, 500)
-	goal_bar.add_child(at(goal_l, 8, 4, 150, 16))
+	hud.add_child(at(goal_bar, 12, 94, GOAL_W, 22))
+	goal_l = lbl("", 11, INK, 500)
+	goal_bar.add_child(at(goal_l, 7, 2, 70, 15))
 	goal_l.clip_text = true
-	goal_n = lbl("", 12, GREEN, 600, HORIZONTAL_ALIGNMENT_RIGHT)
-	goal_bar.add_child(at(goal_n, 150, 4, 56, 16))
-	goal_bar.add_child(at(panel(box(Color(1, 1, 1, 0.11), 2)), 8, 23, 198, 3))
-	goal_fill = panel(box(GREEN, 2))
-	goal_bar.add_child(at(goal_fill, 8, 23, 0, 3))
+	goal_n = lbl("", 11, GREEN, 600, HORIZONTAL_ALIGNMENT_RIGHT)
+	goal_bar.add_child(at(goal_n, GOAL_W - 41, 2, 34, 15))
+	goal_bar.add_child(at(panel(box(Color(1, 1, 1, 0.11), 1)), 7, 17, GOAL_W - 14, 2))
+	goal_fill = panel(box(GREEN, 1))
+	goal_bar.add_child(at(goal_fill, 7, 17, 0, 2))
 
 func _goal_paint(delta: float) -> void:
 	var q := Goals.nearest(sim)
 	goal_bar.visible = not q.is_empty() and m.open == 0 and not (sim.boss_at > 0 and not sim.warping) and not (toast and toast.visible)
 	if not goal_bar.visible:
 		return
-	goal_l.text = Goals.words(q)
+	goal_bar.position.y = TOP + (118.0 if sim.timers().size() else 94.0)  # under the power-up bars
+	goal_l.text = Goals.SHORT.get(q.k, "Mission")
 	goal_n.text = "%d%%" % floori(Goals.part(sim, q) * 100)
-	_glide(goal_fill, 198 * Goals.part(sim, q), delta)
+	_glide(goal_fill, (GOAL_W - 14) * Goals.part(sim, q), delta)
 
 ## bests and totals, and the last few dives as bars
 func _records(v: VBoxContainer) -> void:

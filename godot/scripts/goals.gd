@@ -105,6 +105,9 @@ static func words(q: Dictionary) -> String:
 static func reward(s) -> int:
 	return 15 + int(s.gear.best) / 40
 
+## a word or two for the chip on the dig screen
+const SHORT := {"rock": "Rocks", "gold": "Nuggets", "m": "Depth", "lvl": "Levels", "crate": "Crates", "fall": "Collapses", "over": "Overdrive", "pow": "Power-ups", "bossk": "Boss", "wisp": "Wisp"}
+
 ## the mission nearest to done, which the dig screen shows
 static func nearest(s) -> Dictionary:
 	var best := {}
@@ -127,7 +130,7 @@ static func check(s) -> Array:
 		g.done = int(g.done) + 1
 		var line := {"words": words(q), "pay": "+%d bolts" % bolts, "daily": false}
 		if int(g.done) % EVERY == 0 and not add_copy(s).is_empty():
-			line.pay += " and a gear piece"
+			line.pay += " and a piece"
 		out.append(line)
 		var taken := list.map(func(m): return m.k)  # the finished kind is not dealt straight back
 		list[i] = _make(s, taken, _size(int(g.done) + SLOTS - 1))
@@ -140,5 +143,5 @@ static func check(s) -> Array:
 		for i in DAILY_COPIES:
 			if not add_copy(s).is_empty():
 				got += 1
-		out.append({"words": words(d), "pay": "+%d bolts%s" % [bolts, " and %d gear pieces" % got if got else ""], "daily": true})
+		out.append({"words": words(d), "pay": "+%d bolts" % bolts, "daily": true})
 	return out

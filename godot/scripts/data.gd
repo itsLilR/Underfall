@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.26"
-const NEWS := ["Missions: three short tasks and a daily one, with the nearest shown while you dig", "Gear stars: duplicate pieces from crates add small boosts", "Treasure wisps fly past: tap one or aim at it to catch it", "Perk picks come up less often and are worth three levels"]
+const VER := "2.27"
+const NEWS := ["The mission bar is much smaller and no longer covers the drill", "Shorter mission messages that fit the screen", "Awards tabs are now Missions, Feats, Bosses and Records"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

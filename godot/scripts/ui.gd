@@ -1675,7 +1675,7 @@ func show_warp() -> void:
 	warp_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	warp_fx.draw.connect(_warp_draw)
 	screen.add_child(at(warp_fx, 0, 0, WD, HT))
-	screen.move_child(warp_fx, 0)
+	screen.move_child(warp_fx, 1)  # over the night sky, under the words
 	_title(v, "Warping")
 	warp_l = lbl("0 m", 34, GOLD, 600, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(warp_l)

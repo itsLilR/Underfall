@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.24"
-const NEWS := ["Gold for time away is far higher: an hour now pays about 10 minutes of digging", "Gold boosts such as Golden touch now count while you are away", "The warp animation shows again", "The Smooth rock look works again"]
+const VER := "2.25"
+const NEWS := ["New skill, Spare slot: keep a second power-up, for 60 skill points", "Only one stored Big bang can be used in each boss fight"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

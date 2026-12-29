@@ -189,5 +189,23 @@ func _frame() -> void:
 			_tap(sim.slot_at(1), true)
 		1435:
 			_ok("a second finger uses the upper one", sim.slot(1) == -1 and sim.slot(0) == 1)
+			sim.cap = null
+			sim.swarm = 0
+			sim.stop = 0
+			sim.gear.slot = 2
+			sim.gear.slot2 = 2
+			_dig_to(505)
+		1500:
+			hp = sim.boss_hp
+			_tap(sim.slot_at(0))
+		1505:
+			_ok("the first stored Big bang hits", sim.boss_at > 0 and sim.slot(0) == -1 and hp - sim.boss_hp > sim.boss_max(sim.boss_at) * 0.4)
+			hp = sim.boss_hp
+			_tap(sim.slot_at(1))
+		1510:
+			_ok("the second is kept for later", sim.slot(1) == 2 and hp - sim.boss_hp < sim.boss_max(sim.boss_at) * 0.4)
+			var again := Sim.new()
+			again.from_save(JSON.parse_string(JSON.stringify(sim.to_save())))
+			_ok("reopening the game does not reset that", again.slot_bang)
 			print("wrong: ", bad)
 			quit(bad)

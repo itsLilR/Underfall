@@ -87,6 +87,7 @@ var cap = null            # the capsule in the air: {kind, t, x}
 var slot_t := 0           # ticks left of a capsule flying to the slot, and where it was tapped
 var slot_from := Vector2.ZERO
 var slot_to := 0          # and which slot it is flying to
+var slot_bang := false    # a stored Big bang has gone off in this fight: only one a fight
 var cap_in := 75.0        # real seconds of digging until the next one
 var frenzy := 0
 var swarm := 0
@@ -757,6 +758,7 @@ func _boss_tick() -> void:
 		boss_hard = lerpf(BOSS_HARDS[boss_kind][2], BOSS_HARDS[boss_kind][3], r_())
 		boss_pow = frenzy > 0 or swarm > 0
 		boss_cap = false
+		slot_bang = false
 		boss_stray = 0.0
 		hurt.fill(0)
 		fight_s = 0.0
@@ -1071,8 +1073,12 @@ func tap_slot(p: Vector2) -> bool:
 		return false
 	for i in slots():
 		if slot(i) >= 0 and p.distance_to(slot_at(i)) <= 24.0:
-			if use_power(slot(i)):
+			var k := slot(i)
+			if k == 2 and boss_at and slot_bang:  # two of them and the fight's own would end a boss at once
+				txt.append({"x": 150.0, "y": ship.y + 100, "l": 90, "s": "One stored Big bang a fight", "c": Data.POWERS[2][2], "big": false})
+			elif use_power(k):
 				_put(i, -1)
+				slot_bang = slot_bang or (k == 2 and boss_at > 0)
 			return true
 	return false
 
@@ -2343,7 +2349,7 @@ func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp, "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -2437,6 +2443,7 @@ func from_save(q: Dictionary) -> void:
 		boss_t = int(bs[3]) if bs.size() > 3 else -1
 		boss_pow = bool(bs[4]) if bs.size() > 4 else false
 		boss_cap = bool(bs[5]) if bs.size() > 5 else false
+		slot_bang = bool(bs[9]) if bs.size() > 9 else false
 		if boss_at:
 			boss_hp = minf(boss_hp, boss_max(boss_at))
 		base_m = int(was.get("base", 0))

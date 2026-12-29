@@ -58,6 +58,8 @@ const BOSS_TIME := 2700   # ticks to break it in: 45 s
 const BOSS_HARDS := [["Normal", 0.6, 1.35, 1.85], ["Close call", 0.25, 2.2, 2.6], ["Enraged", 0.15, 2.7, 3.0]]
 const SWEEP_SHARE := 0.375 # what the laser does to a boss on auto, following it, against your own aim: as much as each other weapon
 const EVEN_EVERY := 300   # ticks between the weapons being evened out on rock
+const EVEN_GAIN := 1.5    # how hard each correction pushes
+const EVEN_KEEP := 0.8    # how much of the earlier stretches still counts at each one
 const EVEN_LOW := 0.02    # the least and most a weapon is turned down or up to get there
 const EVEN_HIGH := 50.0
 const GRUDGE := 0.15      # more damage against a boss for each time it has beaten you
@@ -195,6 +197,7 @@ var by := 0
 # rock only: each weapon's damage is turned up or down until all four do about the same
 var even := PackedFloat64Array([1, 1, 1, 1])
 var even_got := PackedFloat64Array([0, 0, 0, 0])  # what each has done lately, without its gear set
+var even_raw := PackedFloat64Array([0, 0, 0, 0])
 
 var picking := false  # a perk choice is on screen
 var options: Array = []
@@ -2224,20 +2227,25 @@ func step() -> void:
 ## the four weapons share out their damage on rock: whatever perks, levels and bits do for one of them
 ## makes all four stronger together. Only a worn gear set puts its own weapon ahead
 func _even_out() -> void:
-	var sum := 0.0
-	for k in 4:
-		sum += even_got[k]
-	if sum > 0 and swarm == 0:  # Drone swarm is meant to stand out
-		var step := [1.0, 1.0, 1.0, 1.0]
-		var mid := 1.0
+	if swarm == 0:  # Drone swarm is meant to stand out
+		# what each would have done left alone, over the last half a minute or so: the mortar comes in
+		# lumps, so shares taken one stretch at a time would leave it ahead
 		for k in 4:
-			step[k] = clampf(pow(0.25 / maxf(even_got[k] / sum, 0.01), 0.5), 0.7, 1.5)
-			# one already at its limit must not go on pushing the others the other way
-			if (even[k] >= EVEN_HIGH and step[k] > 1.0) or (even[k] <= EVEN_LOW and step[k] < 1.0):
-				step[k] = 1.0
-			mid *= pow(step[k], 0.25)
-		for k in 4:  # only the difference between them counts, so no damage is added overall
-			even[k] = clampf(even[k] * step[k] / mid, EVEN_LOW, EVEN_HIGH)
+			even_raw[k] = even_raw[k] * EVEN_KEEP + even_got[k] / even[k]
+		var sum := 0.0
+		for k in 4:
+			sum += even_raw[k] * even[k]
+		if sum > 0:
+			var step := [1.0, 1.0, 1.0, 1.0]
+			var mid := 1.0
+			for k in 4:
+				step[k] = exp(EVEN_GAIN * (0.25 - even_raw[k] * even[k] / sum))
+				# one already at its limit must not go on pushing the others the other way
+				if (even[k] >= EVEN_HIGH and step[k] > 1.0) or (even[k] <= EVEN_LOW and step[k] < 1.0):
+					step[k] = 1.0
+				mid *= pow(step[k], 0.25)
+			for k in 4:  # only the difference between them counts, so no damage is added overall
+				even[k] = clampf(even[k] * step[k] / mid, EVEN_LOW, EVEN_HIGH)
 	even_got.fill(0)
 
 ## rock gives way whenever digging gets too slow: until the first boss of a dive is broken, and then,

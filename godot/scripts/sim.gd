@@ -21,6 +21,9 @@ const AIMED := 1.8
 const BUNDLE := 3          # perk levels handed out at once, so the choice comes up a third as often
 const WISP_HP := 6         # taps (or quarter-seconds of aim) to catch a treasure wisp
 const WISP_STAYS := 11.0   # real seconds it flits about
+const WISP_REACH := 48.0  # how near a tap has to land: wider than its wings, as it is on the move
+const WISP_STILL := 0.4   # real seconds it hangs still after a hit, so the next tap finds it
+const WISP_PACE := 0.75   # how fast it flits
 const WISP_WORTH := 200.0  # metres of digging its gold is worth: about a minute late in a dive
 const WISP_PIECES := 3     # gear pieces a crystal wisp carries
 const POW_STAYS := 8.0    # real seconds a capsule floats before it is gone
@@ -1189,11 +1192,14 @@ func _wisp() -> void:
 		wisp_in -= s
 		if wisp_in <= 0:
 			wisp_in = 100.0 + r_() * 80.0
-			wisp = {"kind": 1 if r_() < 0.3 else 0, "t": 0.0, "hp": WISP_HP, "x": 150.0, "y": ship.y + 170.0, "hurt": 0}
+			wisp = {"kind": 1 if r_() < 0.3 else 0, "t": 0.0, "hp": WISP_HP, "path": 0.0, "still": 0.0, "x": 150.0, "y": ship.y + 170.0, "hurt": 0}
 			_play(pit(17), 0.5, 0.09, "sine")
 			_wisp_move()
 		return
 	wisp.t += s
+	wisp.still = maxf(0.0, wisp.still - s)
+	if wisp.still == 0.0:
+		wisp.path += s * WISP_PACE
 	wisp.hurt = maxi(0, int(wisp.hurt) - 1)
 	if wisp.t >= WISP_STAYS:
 		wisp = null
@@ -1207,13 +1213,13 @@ func _wisp() -> void:
 			_wisp_hit()
 
 func _wisp_move() -> void:
-	var t: float = wisp.t
+	var t: float = wisp.path
 	wisp.x = 150.0 + sin(t * 1.3 + 1.0) * 100.0
 	wisp.y = ship.y + 165.0 + sin(t * 2.7) * 55.0
 
 ## a tap, in screen space like the power-up capsule
 func tap_wisp(p: Vector2) -> bool:
-	if wisp == null or warping or p.distance_to(Vector2(wisp.x, wisp.y - cam)) > 30.0:
+	if wisp == null or warping or p.distance_to(Vector2(wisp.x, wisp.y - cam)) > WISP_REACH:
 		return false
 	_wisp_hit()
 	buzz.emit(30)
@@ -1226,6 +1232,7 @@ func wisp_gold() -> float:
 func _wisp_hit() -> void:
 	wisp.hp -= 1
 	wisp.hurt = 6
+	wisp.still = WISP_STILL
 	var at := Vector2(wisp.x, wisp.y)
 	_play(pit(10 + WISP_HP - wisp.hp), 0.15, 0.08, "sine")
 	for i in 6:

@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.23"
-const NEWS := ["Beat a boss 30 times to earn its trophy, a small boost you keep for good", "Find all 24 gear pieces to keep one set's two-piece bonus without wearing it"]
+const VER := "2.24"
+const NEWS := ["Gold for time away is far higher: an hour now pays about 10 minutes of digging", "Gold boosts such as Golden touch now count while you are away", "The warp animation shows again", "The Smooth rock look works again"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

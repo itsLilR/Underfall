@@ -27,4 +27,15 @@ func _init() -> void:
 		b.dmg(3, 60, 100.0)
 		_ok("%s: set does more, evening out does not see it" % Data.GUNS[gun].n, is_equal_approx(1e9 - b.row(60).h[3], 125.0 * b.even[gun]) and is_equal_approx(b.even_got[gun], 125.0 * b.even[gun] / (1.25 * b.four_x(gun))))
 	b.by = 0
+	b.even[0] = 0.5  # the laser turned down, then aimed by hand
+	b.row(60).h[3] = 1e9
+	b.dmg(3, 60, 100.0)
+	var auto: float = 1e9 - b.row(60).h[3]
+	b.held = Vector2.ZERO
+	b.row(60).h[3] = 1e9
+	b.dmg(3, 60, 100.0)
+	_ok("an aimed laser is never turned down", is_equal_approx(1e9 - b.row(60).h[3], auto * 2.0))
+	var w := Sim.new()  # a wall: nothing broken for 10 s softens it in big steps
+	w._run_up()
+	_ok("a solid wall gives way fast", is_equal_approx(w.lift, Sim.LIFT_STUCK))
 	quit(1 if bad else 0)

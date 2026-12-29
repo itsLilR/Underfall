@@ -13,6 +13,8 @@ const DRONE_T := 22
 const DRONE_ROCK := 8.0  # drones on rock (their share of a boss is set apart, further down)
 const FLOOR := 60        # metres a minute the run to your first boss of a dive never stays under
 const LIFT_STEP := 1.3   # damage on rock grows this much for every 10 s spent under it
+const LIFT_STUCK := 5.0  # and this much for 10 s in which next to nothing broke at all
+const STUCK_ROCKS := 30
 const FLOOR_AFTER := 30  # past that first boss the pace to stay above is gentler,
 const EASE_PAST := 250   # and it lasts for this many metres
 const SWARM_HIT := 4.0    # during Drone swarm every drone's shot on rock is this much harder
@@ -190,6 +192,7 @@ var warping := false
 var marks: Array[int] = []
 var lift := 1.0      # the run-up to the first boss: extra damage on rock, never on the boss
 var lift_from := 0   # where the drill was 10 s ago
+var lift_rock := 0   # and how many rocks had been broken by then
 var beaten := false  # a boss has been broken this dive, so the run-up is over
 var ease_to := 0     # the depth the gentler stretch after it ends at
 var tally := PackedFloat64Array([0, 0, 0, 0, 0, 0])
@@ -1045,8 +1048,10 @@ func dmg(c: int, r: int, p: float) -> void:
 		p *= FRENZY_X
 	p *= lift * set_x(by) * Goals.boost(self, 0)
 	if by < 4 and p < INF:
-		p *= even[by]
-		even_got[by] += maxf(0, minf(p, q.h[c])) / (set_x(by) * four_x(by))  # so a worn set stays ahead
+		var fair: float = p * even[by]
+		# a laser you aim yourself is never turned down: it is how you cut through a wall
+		p *= maxf(even[0], 1.0) if by == 0 and held != null else even[by]
+		even_got[by] += maxf(0, minf(fair, q.h[c])) / (set_x(by) * four_x(by))  # so a worn set stays ahead
 	tally[by] += maxf(0, minf(p, q.h[c]))
 	q.f[c] = 6
 	q.h[c] -= p
@@ -1990,6 +1995,7 @@ func end_dive() -> void:
 		if front > 0:
 			lift = soft
 			lift_from = front
+			lift_rock = int(gear.st.get("rock", 0))
 
 ## 499 m above the boss that won, with what you had at the one before
 func _retry(r0: int) -> void:
@@ -2066,6 +2072,7 @@ func _reset_dive() -> void:
 	marks.clear()
 	lift = 1.0
 	lift_from = 0
+	lift_rock = int(gear.st.get("rock", 0))
 	beaten = false
 	ease_to = 0
 	fast = 0
@@ -2253,11 +2260,14 @@ func _even_out() -> void:
 func _run_up() -> void:
 	var got := front - lift_from
 	lift_from = front
+	var broke := int(gear.st.get("rock", 0)) - lift_rock
+	lift_rock = int(gear.st.get("rock", 0))
 	if boss_at or warping or (beaten and front >= ease_to):
 		return
 	var slowest := FLOOR_AFTER if beaten else FLOOR
 	if got < slowest / 6:  # metres in 10 s
-		lift *= LIFT_STEP
+		# a warp can land on rock thousands of times too hard: close that gap in big steps
+		lift *= LIFT_STUCK if got <= 0 and broke < STUCK_ROCKS else LIFT_STEP
 	elif got > slowest / 3:
 		lift = maxf(1.0, lift / LIFT_STEP)
 
@@ -2657,6 +2667,7 @@ func from_save(q: Dictionary) -> void:
 		# a dive saved by 2.9.3 after its boss gets the stretch too: boss_done remembers where that was
 		ease_to = int(lf[2]) if lf.size() > 2 else (boss_done - BOSS_ROWS + 1 + EASE_PAST if beaten else 0)
 		lift_from = front
+		lift_rock = int(gear.st.get("rock", 0))
 		want = ship.x
 		_unpack_rock(was.get("rock", []))
 		layer = front / Data.LAY

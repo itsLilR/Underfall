@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.29"
-const NEWS := ["The four weapons now do about the same damage, and only the gear set you wear puts its own weapon ahead"]
+const VER := "2.30"
+const NEWS := ["Fixed rock that would not break after jumping deep: your aimed laser is at full strength again and a solid wall gives way much sooner"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

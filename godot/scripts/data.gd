@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.33"
-const NEWS := ["The game stays on the speed you chose (×1, ×1.5 or ×2) after you leave and come back"]
+const VER := "2.34"
+const NEWS := ["A sixth boss, the Vault warden, waits every 3,000 m: aim at its lit seal to break its shield", "Very deep dives no longer break boss health"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0
@@ -90,6 +90,24 @@ const JELLY := [
 	".c..c..c.....c..c..c.",
 	".c.....c.....c.....c.",
 ]
+# the sixth: a gold sentinel with a floating plate each side, a seal set in each
+const WARDEN := [
+	"..........a..a..a..........",
+	"..........aa.a.aa..........",
+	"..........aaaaaaa..........",
+	"........AAaaaaaaaAA........",
+	".......AaaaaaaaaaaaA.......",
+	".ttt..AaaaAeeeeeAaaaA..ttt.",
+	"ttttt.AaaAeeekeeeAaaA.ttttt",
+	"ttTtt.AaaAeekkkeeAaaA.ttTtt",
+	"tTsTt.AaaAeeekeeeAaaA.tTsTt",
+	"ttTtt.AaaaAeeeeeAaaaA.ttTtt",
+	"ttttt..AaaaaaaaaaaaA..ttttt",
+	".ttt....AAaaaaaaaAA....ttt.",
+	"..........AAaaaAA..........",
+	"...........A.a.A...........",
+	".............a.............",
+]
 ## one every 500 m, in this order, then round again. "core" lists the blocks of the weak spot
 const BOSSES := [
 	{"name": "Shellback", "move": "Scuttles and dashes from side to side", "art": CRAB,
@@ -107,7 +125,12 @@ const BOSSES := [
 	{"name": "Abyss jelly", "move": "Pulses up, then sinks slowly", "art": JELLY,
 		"ink": {"c": Color("3fb8e8"), "C": Color("8fe9ff"), "w": Color("ffffff"), "k": Color("14101a")},
 		"core": [Vector2i(9, 0), Vector2i(10, 0), Vector2i(11, 0), Vector2i(8, 1), Vector2i(9, 1), Vector2i(10, 1), Vector2i(11, 1), Vector2i(12, 1)], "glow": Color("ff5ab4")},
+	{"name": "Vault warden", "move": "Drifts in a figure of eight and raises a shield", "art": WARDEN,
+		"ink": {"a": Color("e8b84a"), "A": Color("8a6420"), "e": Color("f4fbff"), "k": Color("14101a"), "t": Color("2f9c96"), "T": Color("63d6c8"), "s": Color("c9fff4")},
+		"core": [Vector2i(13, 6), Vector2i(12, 7), Vector2i(13, 7), Vector2i(14, 7), Vector2i(13, 8)], "glow": Color("ff5a5a"),
+		"seals": [Vector2i(2, 8), Vector2i(24, 8)], "seal_glow": Color("5affd0")},
 ]
+const WARDEN_KIND := 5  # its place in BOSSES: every sixth boss, so every 3,000 m
 
 ## a creature as a picture, one pixel a block, for the boss log; "flat" paints it as a shadow
 static func boss_image(k: int, flat = null) -> Image:

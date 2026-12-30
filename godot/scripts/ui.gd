@@ -1623,7 +1623,7 @@ func _boss_log(v: VBoxContainer, scroll: int) -> void:
 			found += 1
 	v.add_child(_header("Boss log", lbl("%d of %d beaten" % [found, Data.BOSSES.size()], 15, Color("ff9adb"), 600)))
 	v.add_child(_award_tabs())
-	v.add_child(lbl("One waits every %d m, in this order, then they come round again, tougher. Beat one 5, 15 and 30 times for a skill point each, and 30 also earns its trophy, a boost for good. The glowing patch is its weak spot: aim there for 1.5x laser damage." % Sim.BOSS_EVERY, 13, SOFT, 400, 0, true))
+	v.add_child(lbl("One waits every %d m, in this order, then they come round again, tougher. Beat one 5, 15 and 30 times for a skill point each, and 30 also earns its trophy, a boost for good. The glowing patch is its weak spot: aim there for 1.5x laser damage. The sixth, every 3,000 m, shields itself: aim at the lit seal to break through." % Sim.BOSS_EVERY, 13, SOFT, 400, 0, true))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1640,7 +1640,8 @@ func _boss_log(v: VBoxContainer, scroll: int) -> void:
 
 ## beaten since the log began, or broken before it did (the depths are the same)
 func _beaten(k: int) -> bool:
-	return sim.gear.log.has(str(k)) or int(sim.gear.boss_best) >= (k + 1) * Sim.BOSS_EVERY
+	# the warden joined later, so an old record depth says nothing about it
+	return sim.gear.log.has(str(k)) or (k != Data.WARDEN_KIND and int(sim.gear.boss_best) >= (k + 1) * Sim.BOSS_EVERY)
 
 func _boss_card(k: int) -> Control:
 	var z: Dictionary = Data.BOSSES[k]
@@ -1677,10 +1678,11 @@ func _boss_card(k: int) -> Control:
 			var level := Sim.mastery(int(e.n))
 			var progress := "Mastered" if level >= Sim.MASTERY.size() else "Mastery %d of %d, next at %d beats" % [level, Sim.MASTERY.size(), Sim.MASTERY[level]]
 			lines.append(lbl(progress, 13, GOLD, 600, 0, true))
-		var mine := sim.trophy(k)
-		lines.append(lbl(("Trophy: %s" if mine else "Trophy at 30 beats: %s") % Data.TROPHIES[k], 13, GREEN if mine else SOFT, 600 if mine else 400, 0, true))
+		if k < Data.TROPHIES.size():
+			var mine := sim.trophy(k)
+			lines.append(lbl(("Trophy: %s" if mine else "Trophy at 30 beats: %s") % Data.TROPHIES[k], 13, GREEN if mine else SOFT, 600 if mine else 400, 0, true))
 	else:
-		lines.append(lbl("Waits at %d m" % first, 13, SOFT, 400, 0, true))
+		lines.append(lbl("Waits every %d m" % first if k == Data.WARDEN_KIND else "Waits at %d m" % first, 13, SOFT, 400, 0, true))
 	add(mid, lines)
 	add(row, [frame, grow(mid)])
 	art.add_child(row)

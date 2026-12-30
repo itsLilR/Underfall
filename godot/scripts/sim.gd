@@ -46,6 +46,18 @@ const WEAK_REACH := 90.0   # how far past the first block it stops on the aim st
 const BANG_BOSS := 0.45   # share of a boss's health Big bang takes, on any difficulty
 const BANG_R := 17        # and the radius, in metres, of the circle of rock it clears under the drill
 const BOSS_EVERY := 500  # metres between boss rocks
+# the Vault warden, the sixth boss: it shields itself each time it drops to these shares of its health
+const WARD_AT := [0.75, 0.5, 0.25]
+const WARD_NEED := 60    # ticks your aim has to rest on the lit seal to break a shield,
+const WARD_GROW := 10    # and more for each rank it has gained
+const WARD_T := 480      # a shield left alone fades by itself after 8 s, so it never locks a fight
+const EXPOSED_T := 180   # a broken shield leaves it open for 3 s,
+const EXPOSED_X := 1.5   # taking this much more damage
+const WARDEN_TIME := 900 # it gets 15 s longer than the others
+const WARDEN_HARD := 1.6 # its health multiplier, never rolled,
+const WARDEN_STEP := 0.1   # up this much for each time you have beaten it,
+const WARDEN_RANKS := 5  # this many times at most
+const DEEP_END := 60000  # metres past the push where rock and gold stop growing: further overflows
 const BOSS_QUICK := 30.0  # seconds a fight takes with the aim on its weak spot throughout,
 const BOSS_LONG := 60.0   # and with no aim on it at all
 # how the weapons that fire on their own share that minute; more levels, perks or gear do not change it
@@ -90,6 +102,10 @@ var boss_done := 0       # no boss rock starts at or above this depth: broken, o
 var boss_at := 0         # the one taking damage, and what it has left
 var boss_hp := 0.0
 var boss_t := 0          # ticks this fight has run; -1 if it began before fights were timed
+var ward := 0            # the warden's shield: aim ticks still needed to break it, 0 when down
+var ward_t := 0          # ticks before it fades by itself
+var wards := 0           # shields raised this fight
+var exposed_t := 0       # ticks left of being open after a broken shield
 var boss_hot := false     # a laser is on the creature
 var stream_on := false    # one of the steady beams is stopping on it
 var lost_t := 999         # ticks since the boss beat you; high for a save that was already lost
@@ -381,10 +397,10 @@ func gm(i: int) -> float:
 	return 1.0 + 0.1 * (int(gear.lv[i]) - 1)
 
 func mult(r: int) -> float:
-	return 0.7 * pow(1.0085, maxi(0, r - int(gear.push)))
+	return 0.7 * pow(1.0085, clampi(r - int(gear.push), 0, DEEP_END))
 
 func tough(r: int) -> float:
-	return HP * pow(1.011, maxi(0, r - int(gear.push)))
+	return HP * pow(1.011, clampi(r - int(gear.push), 0, DEEP_END))
 
 ## the same for rock, which the Stone titan's trophy softens (a boss's health is not touched)
 func rock_tough(r: int) -> float:
@@ -638,6 +654,8 @@ func boss_spot() -> Vector2:
 			var go := clampf(f / 0.6, 0.0, 1.0)
 			var a := (k + smoothstep(0.0, 1.0, go)) * 0.75
 			return Vector2(150.0 + 72.0 * sin(a), top + 40.0 - 12.0 * sin(PI * go))
+		5:  # Vault warden: a slow figure of eight
+			return Vector2(150.0 + 56.0 * sin(t * 0.017), top + 36.0 + 9.0 * sin(t * 0.034))
 		3:  # Gloom moth: darts to a new spot, then hovers
 			var k := t / 70
 			var go := smoothstep(0.0, 1.0, clampf(fposmod(t, 70.0) / 22.0, 0.0, 1.0))
@@ -668,6 +686,8 @@ static func boss_dy(kind: int, col: int, width: int, t: int) -> int:
 		return roundi(1.6 * sin(t * 0.12 - col * 0.35))
 	if kind == 2 and absi(out) > 8:
 		return roundi(sin(t * 0.08)) * signi(out)
+	if kind == Data.WARDEN_KIND and absi(out) > 7:  # its plates float, one up while the other is down
+		return roundi(sin(t * 0.07) * signi(out))
 	if kind == 3 and absi(out) > 2:
 		return roundi(sin(t * 0.24) * (absi(out) - 2) / 3.5)
 	return 0
@@ -717,10 +737,57 @@ func boss_touch(p: Vector2) -> bool:
 	var art: Array = Data.BOSSES[_kind].art
 	return at.y >= 0 and at.x >= 0 and at.x < art[0].length() and art[at.y][at.x] != "."
 
+## the Vault warden, whether it is the one being fought
+func warden() -> bool:
+	return boss_at > 0 and beast(boss_at) == Data.WARDEN_KIND
+
+## times it has been beaten, as far as that makes it tougher
+func rank() -> int:
+	return mini(beats(Data.WARDEN_KIND), WARDEN_RANKS)
+
+func ward_need() -> int:
+	return WARD_NEED + WARD_GROW * rank()
+
+## the seal to aim at: it jumps across once, halfway through breaking a shield
+func seal() -> int:
+	return (wards + (1 if ward * 2 <= ward_need() else 0)) % 2
+
+## the blocks your aim has to run through: the weak spot, or the lit seal while the shield is up
+func spots(kind: int) -> Array:
+	if ward > 0 and warden() and kind == Data.WARDEN_KIND:
+		return [Data.BOSSES[kind].seals[seal()]]
+	return Data.BOSSES[kind].core
+
+func _raise_ward() -> void:
+	wards += 1
+	ward = ward_need()
+	ward_t = WARD_T
+	exposed_t = 0
+	shake = maxf(shake, 8)
+	buzz.emit(80)
+	_play(160, 0.3, 0.12, "sine", 420)
+
+func _ward_tick() -> void:
+	exposed_t = maxi(0, exposed_t - 1)
+	if ward == 0:
+		return
+	if boss_weak:
+		ward -= 1
+		if ward == 0:  # broken by you
+			exposed_t = EXPOSED_T
+			shake = maxf(shake, 10)
+			buzz.emit(150)
+			_play(520, 0.3, 0.12, "noise", 90)
+			return
+	if stop == 0:  # Time stop holds the shield's clock too
+		ward_t -= 1
+		if ward_t <= 0:
+			ward = 0
+
 ## on the glowing patch, or the block beside it that its halo covers
 func weak_at(p: Vector2) -> bool:
 	var at := boss_cell(p)
-	for c in Data.BOSSES[_kind].core:
+	for c in spots(_kind):
 		if maxi(absi(c.x - at.x), absi(c.y - at.y)) <= 1:
 			return true
 	return false
@@ -797,6 +864,12 @@ func _boss_tick() -> void:
 		var roll := r_()
 		boss_kind = 0 if roll < BOSS_HARDS[0][1] else (1 if roll < BOSS_HARDS[0][1] + BOSS_HARDS[1][1] else 2)
 		boss_hard = lerpf(BOSS_HARDS[boss_kind][2], BOSS_HARDS[boss_kind][3], r_())
+		ward = 0
+		wards = 0
+		exposed_t = 0
+		if warden():  # the same fight every time, a rank harder for each win
+			boss_kind = 0
+			boss_hard = WARDEN_HARD + WARDEN_STEP * rank()
 		boss_pow = frenzy > 0 or swarm > 0
 		boss_cap = false
 		slot_bang = false
@@ -820,6 +893,7 @@ func _boss_tick() -> void:
 	boss_weak = tap_weak > 0 or (stream_weak and held != null)
 	tap_on = maxi(0, tap_on - 1)
 	tap_weak = maxi(0, tap_weak - 1)
+	_ward_tick()
 	var full := boss_max(boss_at)
 	if boss_hot:
 		_boss_hurt(full * (1.0 / BOSS_QUICK - 1.0 / BOSS_LONG) / 60.0 * (1.0 if boss_aimed else SWEEP_SHARE) * (weak_x() if boss_weak else 1.0), 0)
@@ -854,10 +928,20 @@ func _boss_hurt(amount: float, kind: int) -> void:
 		amount *= 1.15
 	if frenzy:
 		amount *= FRENZY_X
-	amount = clampf(amount, 0.0, maxf(0.0, boss_hp))
+	var down := 0.0  # the health this blow cannot go under
+	if warden():
+		if ward > 0:
+			return
+		if exposed_t > 0:
+			amount *= EXPOSED_X
+		if wards < WARD_AT.size():
+			down = boss_max(boss_at) * WARD_AT[wards]
+	amount = clampf(amount, 0.0, maxf(0.0, boss_hp - down))
 	boss_hp -= amount
 	tally[kind] += amount
 	hurt[kind] += amount
+	if down > 0.0 and boss_hp <= down * 1.000001:  # not even Big bang skips a shield
+		_raise_ward()
 
 ## where numbers appear around the creature, in turn, so they do not pile up or cover its name
 const HIT_AT := [Vector2(-70, -2), Vector2(70, -2), Vector2(-42, 36), Vector2(42, 36), Vector2(-74, 22), Vector2(74, 22), Vector2(0, 44)]
@@ -901,7 +985,7 @@ func boss_limit() -> int:
 
 ## ticks to break a boss in: the Boss clock skill adds a second a level
 func boss_time() -> int:
-	return BOSS_TIME + 60 * sk("k1") + (180 if has_set(Data.HUNTER, 4) else 0) + (300 if trophy(0) else 0)
+	return BOSS_TIME + (WARDEN_TIME if warden() else 0) + 60 * sk("k1") + (180 if has_set(Data.HUNTER, 4) else 0) + (300 if trophy(0) else 0)
 
 ## ticks a timed power-up lasts: the Long power-ups skill adds a second a level
 func lasting(base: int) -> int:
@@ -971,6 +1055,9 @@ func _boss_break(r0: int) -> void:
 	shells = []
 	stream = []
 	var won := boss_kind > 0  # a hard one beaten
+	var sentinel := beast(r0) == Data.WARDEN_KIND
+	ward = 0
+	exposed_t = 0
 	var mastered := _log_boss(r0)
 	stat("bossk")
 	stop = 0
@@ -981,7 +1068,9 @@ func _boss_break(r0: int) -> void:
 	# a boss broken before pays bolts only
 	var points := 1 + r0 / BOSS_EVERY if r0 > int(gear.boss_best) else 0
 	gear.boss_best = maxi(int(gear.boss_best), r0)
-	var parts := r0 / 20 * (2 if won else 1)  # beating a hard one doubles the bolts
+	var parts := r0 / 20 * (3 if sentinel else (2 if won else 1))  # a hard one doubles the bolts, the warden trebles them
+	if sentinel:
+		points *= 2
 	gear.sp = int(gear.sp) + points
 	gear.parts += parts
 	banner = 0  # the words come with the bang
@@ -990,7 +1079,7 @@ func _boss_break(r0: int) -> void:
 		banner_text = "%s mastery %d of %d" % [Data.BOSSES[beast(r0)].name, mastery(int(gear.log[str(beast(r0))].n)), MASTERY.size()]
 	var won_points := points + mastered
 	note = "+%d skill point%s, +%d bolts" % [won_points, "" if won_points == 1 else "s", parts] if won_points else "+%d bolts" % parts
-	if beats(beast(r0)) == TROPHY_AT:
+	if beats(beast(r0)) == TROPHY_AT and beast(r0) < Data.TROPHIES.size():
 		banner_text = "%s trophy" % Data.BOSSES[beast(r0)].name
 		note = Data.TROPHIES[beast(r0)]
 	shake = 8
@@ -2549,7 +2638,7 @@ func to_save() -> Dictionary:
 	d.ver = Data.VER
 	d.speed = speed
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp + (need() if picking else 0.0), "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "even": Array(even), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp + (need() if picking else 0.0), "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "even": Array(even), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang, wards, ward, ward_t], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -2651,6 +2740,9 @@ func from_save(q: Dictionary) -> void:
 		boss_pow = bool(bs[4]) if bs.size() > 4 else false
 		boss_cap = bool(bs[5]) if bs.size() > 5 else false
 		slot_bang = bool(bs[9]) if bs.size() > 9 else false
+		wards = int(bs[10]) if bs.size() > 12 else 0
+		ward = int(bs[11]) if bs.size() > 12 else 0
+		ward_t = int(bs[12]) if bs.size() > 12 else 0
 		if boss_at:
 			boss_hp = minf(boss_hp, boss_max(boss_at))
 		base_m = int(was.get("base", 0))

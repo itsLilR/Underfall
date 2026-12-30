@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.34"
-const NEWS := ["A sixth boss, the Vault warden, waits every 3,000 m: aim at its lit seal to break its shield", "Very deep dives no longer break boss health"]
+const VER := "2.35"
+const NEWS := ["Auto pick gives you the same time to read at every speed", "Overdrive is kept when you close the game", "Closing the game during a warp no longer leaves a boss behind", "A dot on Gear reminds you to pick your Set memory"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

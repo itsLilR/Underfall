@@ -96,7 +96,9 @@ func _load() -> float:
 	return (Time.get_unix_time_from_system() * 1000 - float(q.get("seen", Time.get_unix_time_from_system() * 1000))) / 3.6e6 if q.get("dive") else 0.0
 
 func store() -> void:
-	if bench or haul != null:
+	# half way through a warp the save from before it is kept, so closing the game warps again
+	# rather than coming back with the bosses on the way left behind
+	if bench or haul != null or sim.warping:
 		return
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
@@ -481,7 +483,7 @@ func _process(delta: float) -> void:
 	if sim.picking and not paused and open == 0:
 		shown_ms += ms
 		if sim.gear.pick:
-			picked_ms += ms * sim.speed
+			picked_ms += ms  # real time: a faster game gives you no less time to read
 			ui.pick_progress(picked_ms / sim.pick_ms)
 			if picked_ms > sim.pick_ms:
 				_choose(sim.fav)

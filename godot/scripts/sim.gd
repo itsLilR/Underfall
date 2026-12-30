@@ -329,6 +329,9 @@ func all_pieces() -> bool:
 	return gear.own.all(func(v): return int(v) == (1 << Data.PIECES) - 1)
 
 ## the set whose two-piece bonus counts without wearing it, or -1. It does not add to a worn one
+func memory_waiting() -> bool:  # open, and no set picked yet
+	return all_pieces() and int(gear.memory) < 0
+
 func memory() -> int:
 	return int(gear.memory) if all_pieces() else -1
 
@@ -2638,7 +2641,7 @@ func to_save() -> Dictionary:
 	d.ver = Data.VER
 	d.speed = speed
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
-	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp + (need() if picking else 0.0), "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "even": Array(even), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang, wards, ward, ward_t], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
+	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp + (need() if picking else 0.0), "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "even": Array(even), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang, wards, ward, ward_t, boss_stray], "base": base_m, "rock0": rock0, "od": [over, over_full, over_room], "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
 	return d
 
 ## the rock around the drill, two bytes a cell (what it is, health left), so reopening carries on
@@ -2743,6 +2746,11 @@ func from_save(q: Dictionary) -> void:
 		wards = int(bs[10]) if bs.size() > 12 else 0
 		ward = int(bs[11]) if bs.size() > 12 else 0
 		ward_t = int(bs[12]) if bs.size() > 12 else 0
+		boss_stray = float(bs[13]) if bs.size() > 13 else 0.0
+		var od: Array = was.get("od", [0, 1, 0])
+		over = int(od[0])
+		over_full = maxi(1, int(od[1]))
+		over_room = int(od[2])
 		if boss_at:
 			boss_hp = minf(boss_hp, boss_max(boss_at))
 		base_m = int(was.get("base", 0))

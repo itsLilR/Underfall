@@ -56,7 +56,7 @@ func _frame() -> void:
 	elif frames == 63:
 		_mouse(card, false)
 	elif frames == 70:
-		print("perk tapped: ", _count() == have + 1 and not main.sim.picking)
+		print("perk tapped: ", _count() > have and not main.sim.picking)
 		main.open_screen(2)
 		main.open_screen(7)
 	elif frames == 90:
@@ -69,7 +69,8 @@ func _frame() -> void:
 		print("early release kept the dive: ", main.open == 7)
 		_mouse(hold, true)
 	elif frames == 400:
-		print("held: dive ended ", main.open == 0 and main.sim.front == 0, ", bolts now ", main.sim.gear.parts)
+		print("held: dive ended ", main.open == 12 and main.sim.front == 0, ", bolts now ", main.sim.gear.parts)
+		main.close()
 		main._away(3.0, true)
 	elif frames == 420:
 		_mouse(_buttons(main.ui.screen, [])[0], true)

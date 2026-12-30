@@ -28,7 +28,7 @@ func _frame() -> void:
 		if at < jobs.size():
 			_show(jobs[at])
 	elif frames % 4 == 0 and at < jobs.size():
-		var row: Node = main.ui.pick.get_child(0).get_child(1)
+		var row: Node = main.ui.pick.get_child(1).get_child(1)
 		for b in row.get_children():
 			var mc: Control = b.get_child(b.get_child_count() - 1)
 			var need: float = mc.get_combined_minimum_size().y

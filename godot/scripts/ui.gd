@@ -516,7 +516,7 @@ func _dots() -> void:
 			"ab": dot = m.rdy > 0
 			"gb":
 				new_ = sim.new_piece
-				dot = not new_ and range(4).any(func(i): return sim.gear.parts >= Meta.gcost(int(sim.gear.lv[i])))
+				dot = not new_ and (sim.memory_waiting() or range(4).any(func(i): return sim.gear.parts >= Meta.gcost(int(sim.gear.lv[i]))))
 		var rec: bool = t.k == "gb" and Meta.recommend(sim)
 		if t.k == "gb":
 			restyle_panel(t.dot, Color("ffd35c") if rec else GREEN)
@@ -921,6 +921,8 @@ func _memory_card() -> Control:
 		for part in [names.slice(0, 3), names.slice(3)]:  # five names are too wide for one row
 			list.add_child(_segments(part, str(sim.memory()), pick, 13))
 		var now := sim.memory()
+		if sim.memory_waiting():
+			list.add_child(lbl("Not picked yet: tap a set above.", 13, GOLD, 600, 0, true))
 		if now >= 0:
 			list.add_child(lbl("Already on from the pieces you wear, and it doesn't count twice." if sim.set_worn(now) >= 2 else "On: " + Data.SETS[now].two, 13, SOFT if sim.set_worn(now) >= 2 else GREEN, 600, 0, true))
 	card.add_child(list)

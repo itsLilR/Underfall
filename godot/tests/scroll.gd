@@ -19,6 +19,7 @@ func _frame() -> void:
 	frames += 1
 	var p := _at(Vector2(150, 300))
 	if frames == 5:
+		main.ui.award_tab = 1  # the achievements list, which is long enough to scroll
 		main.open_screen(6)
 	elif frames == 60:
 		var s := _sc()

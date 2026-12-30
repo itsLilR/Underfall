@@ -576,19 +576,26 @@ func _creature(ci: CanvasItem, kind: int, at: Vector2) -> void:
 	var from_ := at - Vector2(w, art.size()) * px / 2.0
 	var flip: bool = sim.boss_flip()
 	var beat := 0.5 + 0.5 * sin(sim.tick * (0.35 if hot else 0.18))
-	var glow: Color = z.glow
+	var shield: bool = sim.ward > 0 and sim.warden() and kind == Data.WARDEN_KIND
+	var glow: Color = z.seal_glow if shield else z.glow
+	var lit: Array = sim.spots(kind)
 	var t: int = sim.boss_t if sim.boss_at and sim.boss_t >= 0 else sim.tick
 	var spot := func(c: Vector2i) -> Vector2:
 		var x: int = (w - 1 - c.x if flip else c.x) + Sim.boss_dx(kind, c.y, t)
 		return from_ + Vector2(x + 0.5, c.y + Sim.boss_dy(kind, c.x, w, t) + 0.5) * px
-	for c in z.core:
+	for c in lit:
 		var p: Vector2 = spot.call(c)
 		_block(ci, p, px * 2.0 + beat * (6.0 if sim.boss_weak else 3.0), Color(1, 0.95, 0.5, 0.5) if sim.boss_weak else Color(glow.r, glow.g, glow.b, 0.22 + 0.22 * beat))
-	for i in z.core.size():
-		var p: Vector2 = spot.call(z.core[i])
+	for i in lit.size():
+		var p: Vector2 = spot.call(lit[i])
 		_block(ci, p, px, glow.lerp(Color.WHITE, 0.55 + 0.45 * beat if sim.boss_weak else (beat * 0.5 if hot else 0.0)))
-		if i == z.core.size() / 2:
+		if i == lit.size() / 2:
 			_block(ci, p, px * (0.6 + beat * 0.5), Color.WHITE)
+	if shield:  # a turning ring of blocks, thinning as your aim wears it down
+		var bits := 8 + roundi(28.0 * sim.ward / sim.ward_need())
+		for i in bits:
+			var a := TAU * i / bits + sim.tick * 0.025
+			_block(ci, at + Vector2(cos(a) * (w * px / 2.0 + 6), sin(a) * (art.size() * px / 2.0 + 5)), px, Color(glow.r, glow.g, glow.b, 0.85))
 
 ## each boss rock in sight: its creature, its name and what it has left
 func _boss(ci: CanvasItem) -> void:
@@ -621,6 +628,10 @@ func _boss_words(ci: CanvasItem) -> void:
 		if fighting and not sim.boss_lost:
 			var hint := Vector2(x, mid.y + 64)
 			var words := "Weak spot! x1.5" if sim.boss_weak else ("Aim at the glow for x1.5" if sim.boss_aimed else "Aim at it for full damage")
+			if sim.warden() and sim.ward > 0:
+				words = "Breaking the shield!" if sim.boss_weak else "Shield up! Aim at the lit seal"
+			elif sim.warden() and sim.exposed_t > 0:
+				words = "Open! x1.5 damage"
 			ci.draw_string_outline(font, hint, words, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, 4, Color(0.08, 0.05, 0.08, 0.85))
 			ci.draw_string(font, hint, words, HORIZONTAL_ALIGNMENT_CENTER, 300, 11, Color("fff27a") if sim.boss_weak else Color.WHITE)
 
@@ -893,14 +904,18 @@ func _boss_bar(ci: CanvasItem) -> void:
 	if sim.boss_limit() >= 0:
 		var left := ceili(sim.boss_limit() / 60.0)
 		_label(ci, line, "%d s" % left, HORIZONTAL_ALIGNMENT_RIGHT, 240, 12, Color("ff6a5a") if left <= 10 else Color.WHITE)
-		var hard := "%s +%d%% dmg" % [Sim.BOSS_HARDS[sim.boss_kind][0], roundi(sim.boss_bonus(r0) * 100)]
+		var tag: String = "Rank %d" % (sim.rank() + 1) if sim.warden() else Sim.BOSS_HARDS[sim.boss_kind][0]
+		var hard := "%s +%d%% dmg" % [tag, roundi(sim.boss_bonus(r0) * 100)]
 		var after: float = font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		# centred in what is left between the name and the clock, so they never touch
 		_label(ci, line + Vector2(after, 0), hard, HORIZONTAL_ALIGNMENT_CENTER, 240 - after - 26, 11, [Color("bdf08a"), Color("ffb84d"), Color("ff6a5a")][sim.boss_kind])
 	var part := clampf(sim.boss_hp / sim.boss_max(r0), 0.0, 1.0)
 	_pill(ci, Rect2(30, y + 18, 240, 5), Color(1, 1, 1, 0.16))
 	if part > 0.0:
-		_pill(ci, Rect2(30, y + 18, maxf(5.0, 240 * part), 5), Color("ff7ad0"))
+		_pill(ci, Rect2(30, y + 18, maxf(5.0, 240 * part), 5), Color("5affd0") if sim.warden() and sim.ward > 0 else Color("ff7ad0"))
+	if sim.warden():  # notches where it shields itself
+		for at in Sim.WARD_AT:
+			ci.draw_rect(Rect2(29 + 240 * at, y + 16, 2, 9), Color.WHITE)
 
 ## words with a dark edge, readable over stars and lasers
 func _label(ci: CanvasItem, at: Vector2, words: String, side: HorizontalAlignment, wide: float, size: int, col: Color) -> void:

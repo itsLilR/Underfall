@@ -44,6 +44,7 @@ func _ready() -> void:
 	layer_.add_child(ui)
 	_fill_screen()
 	ui.setup(self)
+	ui.paint_speed()  # the button shows the speed the save was left at
 	sfx.on = bool(sim.gear.snd)
 	volumes()
 	sfx.music(bool(sim.gear.mus))

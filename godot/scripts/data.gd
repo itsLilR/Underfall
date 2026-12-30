@@ -1,8 +1,8 @@
 class_name Data
 ## Fixed game tables and helpers, copied from the HTML version (concept/drill.html).
 
-const VER := "2.32"
-const NEWS := ["Numbers pop up only when you break gold, showing exactly what it paid"]
+const VER := "2.33"
+const NEWS := ["The game stays on the speed you chose (×1, ×1.5 or ×2) after you leave and come back"]
 const W := 300.0
 const H := 640.0
 const CS := 9.0

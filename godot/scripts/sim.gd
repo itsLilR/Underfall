@@ -2547,6 +2547,7 @@ func _effects() -> void:
 func to_save() -> Dictionary:
 	var d := gear.duplicate(true)
 	d.ver = Data.VER
+	d.speed = speed
 	d.seen = int(Time.get_unix_time_from_system() * 1000)
 	d.dive = {"seed": seed_, "cr": cr, "fast": fast, "marks": marks.duplicate(), "boost": earned, "front": front, "ore": ore, "xp": xp + (need() if picking else 0.0), "lvl": lvl, "charge": charge, "g": guns, "have": have, "dmg": Array(tally), "even": Array(even), "x": ship.x, "rock": _pack_rock(), "boss": [boss_done, boss_at, boss_hp, boss_t, boss_pow, boss_cap, boss_hard, boss_kind, boss_lost, slot_bang], "base": base_m, "rock0": rock0, "skip": [start_boss, skip_m], "lift": [lift, beaten, ease_to]}
 	return d
@@ -2594,6 +2595,8 @@ func from_save(q: Dictionary) -> void:
 			gear.st.merge(q.st, true)
 		elif q.has(k):
 			gear[k] = q[k]
+	var sp := float(q.get("speed", 1.0))
+	speed = sp if sp in [1.0, 1.5, 2.0] else 1.0  # the chosen game speed stays after leaving
 	count_stars()
 	for e in gear.log.values():  # beats recorded before mastery existed count too
 		_pay_mastery(e)
